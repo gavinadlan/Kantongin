@@ -1,0 +1,547 @@
+# Rencana Pengerjaan Kantongin
+
+Dokumen ini ditulis agar bisa dieksekusi bertahap oleh agen CLI (Claude Code, Codex, Gemini CLI, dll.).
+Aturan umum proyek ada di `AGENTS.md`; **baca itu dulu**. Centang kotak `[ ]` menjadi `[x]` setiap langkah selesai.
+
+## Cara memakai
+Jalankan CLI di folder proyek, lalu beri satu perintah per sesi. Contoh:
+
+> Baca `AGENTS.md` dan `docs/PLAN.md`. Kerjakan **Fase A, langkah A1 sampai A3** saja. Ikuti aturan dan definisi selesai di
+> `AGENTS.md`. Jika sampai di langkah bertanda **[BERHENTI: pengguna]**, berhenti dan tulis instruksi yang harus saya jalankan.
+
+Jangan menyuruh agen mengerjakan satu fase penuh sekaligus: kerjakan 2 sampai 4 langkah, uji, lalu lanjut.
+Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "sudah" agar agen melanjutkan.
+
+## Status saat ini (selesai)
+- Akun (daftar/masuk), dompet, transaksi (catat, daftar, hapus), kategori bawaan, Beranda.
+- Budget per kategori per bulan, peringatan 80%/100% di form transaksi, salin dari bulan lalu.
+- Patungan (Fase A, selesai dan diuji pengguna dengan dua akun): grup, kode undangan, tamu, pengeluaran bersama (rata, persen, nominal,
+  per item), saldo, pelunasan dan pembatalannya, hapus pengeluaran, realtime. Logika murni di `src/features/groups/split.ts` dan `logic.ts`.
+- Migrasi `0001`–`0006` sudah dijalankan pengguna di Supabase (`0005` scan struk, `0006` pengerasan patungan A9).
+- Belum ada: scan struk, mode offline, insight.
+
+## Urutan dan ketergantungan
+
+| Fase | Isi | Butuh online | Butuh dari pengguna |
+| --- | --- | --- | --- |
+| A | Patungan | ya | jalankan SQL migrasi, uji dengan 2 akun |
+| B | Scan struk | ya | API key Anthropic, login Supabase CLI, deploy fungsi |
+| C | Mode offline (transaksi, dompet, budget) | tidak | uji di HP fisik |
+| D | Insight dan saran hemat | ya | API key (sama dengan B), jalankan SQL |
+
+Fase B bagian terakhir (hubungan ke patungan) mensyaratkan Fase A selesai. Fase C dikerjakan setelah A dan B karena
+paling banyak mengubah lapisan data. Patungan dan scan struk memang butuh internet; offline hanya untuk pencatatan pribadi.
+
+## Aturan khusus rencana ini
+- **Sebelum mengubah apa pun**, jalankan `npm run typecheck && npm test` untuk memastikan titik awal bersih.
+- **Riwayat migrasi**: `0001_init.sql` dijalankan manual di SQL Editor, jadi tabel riwayat Supabase CLI kosong. Bila pengguna
+  ingin memakai `supabase db push`, jalankan dulu `npx supabase migration repair --status applied 0001`
+  (setelah `supabase login` dan `supabase link --project-ref <ID>`), kalau tidak `0001` akan dijalankan ulang dan gagal.
+  Cara paling sederhana: pengguna menempel tiap migrasi baru di SQL Editor secara berurutan.
+- Kueri ke view/tabel dengan RLS harus diuji dengan **akun biasa**, bukan lewat SQL Editor (SQL Editor melewati RLS).
+- Setiap fungsi SQL `security definer` wajib `set search_path = public` dan hak eksekusinya dibatasi (`revoke ... from public, anon`).
+
+---
+
+# Fase A: Patungan
+
+**Tujuan**: grup, undang teman (akun atau tamu), bagi tagihan dengan 4 metode, lihat siapa berutang ke siapa, catat pelunasan, semua anggota
+melihat perubahan secara realtime. Logika hitung sudah ada di `split.ts`; fase ini menambah database, API, dan layar.
+
+**Keputusan desain**
+- `shared_expenses.total_amount` = jumlah yang benar-benar dibayar pembayar = `subtotal + pajak + service − diskon`.
+  Jumlah semua `expense_splits.share_amount` **harus sama persis** dengan `total_amount`.
+- `shared_expense_items.price` = harga item (bagian subtotal). `item_assignments.weight` = bobot patungan satu item.
+- Saldo anggota = view `group_member_balances` (`net_balance`: positif = akan menerima, negatif = harus membayar).
+  Utang disederhanakan di aplikasi dengan `simplifyDebts` (jumlah saldo harus 0; bila tidak, tampilkan "Data grup tidak seimbang" dan jangan menebak).
+- Bergabung ke grup tidak boleh lewat insert langsung (RLS hanya mengizinkan pemilik menambah anggota). Pakai fungsi `join_group`.
+- Pembuatan grup dan pengeluaran bersama dibuat **atomik** lewat fungsi SQL agar tidak ada data setengah jadi.
+- Hapus pengeluaran bersama = soft delete (`deleted_at`). Saldo di view sudah mengabaikan yang terhapus.
+
+## A1. Migrasi `supabase/migrations/0002_patungan.sql`
+- [x] Tulis berkas dengan isi berikut (idempoten):
+  1. `create_group(p_name text) returns uuid`: `security invoker`; insert ke `groups (name, owner_id = auth.uid())`, lalu insert pemilik ke
+     `group_members (role 'owner')`; kembalikan id grup. Pengguna belum menjadi anggota saat insert pertama, jadi pastikan kebijakan
+     RLS yang ada tetap memungkinkan (pemilik boleh memasukkan dirinya lewat kebijakan "owner manage members"); bila gagal, ubah jadi `security definer`.
+  2. `join_group(p_code text) returns uuid`:
+     ```sql
+     create or replace function public.join_group(p_code text) returns uuid
+     language plpgsql security definer set search_path = public as $$
+     declare v_group uuid;
+     begin
+       if auth.uid() is null then raise exception 'not_authenticated'; end if;
+       select id into v_group from groups where invite_code = lower(trim(p_code));
+       if v_group is null then raise exception 'invalid_code'; end if;
+       insert into group_members (group_id, user_id) values (v_group, auth.uid())
+         on conflict (group_id, user_id) do nothing;
+       return v_group;
+     end $$;
+     revoke all on function public.join_group(text) from public, anon;
+     grant execute on function public.join_group(text) to authenticated;
+     ```
+  3. `create_shared_expense(...) returns uuid`, `security invoker` (RLS tetap berlaku), atomik. Parameter:
+     `p_group_id uuid, p_paid_by uuid, p_title text, p_total numeric, p_tax numeric, p_service numeric, p_discount numeric,
+     p_method split_method, p_occurred_at timestamptz, p_receipt_id uuid, p_items jsonb, p_splits jsonb`.
+     `p_items` = `[{name, price, assignees:[{member_id, weight}]}]`; `p_splits` = `[{member_id, share_amount, percent}]`.
+     Validasi (raise exception dengan kode pendek): `sum(share_amount) = p_total`; `p_paid_by` dan semua `member_id` milik `p_group_id`;
+     `p_total > 0`. Lalu insert ke `shared_expenses`, `shared_expense_items`, `item_assignments`, `expense_splits`.
+  4. Kebijakan tamu: setiap anggota boleh menambah tamu.
+     ```sql
+     drop policy if exists "members add guests" on group_members;
+     create policy "members add guests" on group_members for insert
+       with check (user_id is null and guest_name is not null and is_group_member(group_id));
+     ```
+  5. Realtime (aman bila diulang):
+     ```sql
+     do $$ declare t text; begin
+       foreach t in array array['shared_expenses','settlements','group_members'] loop
+         begin execute format('alter publication supabase_realtime add table public.%I', t);
+         exception when duplicate_object then null; end;
+       end loop;
+     end $$;
+     ```
+- [x] **[BERHENTI: pengguna]** Minta pengguna menempel isi berkas di Supabase SQL Editor dan menekan Run. Tunggu konfirmasi "sukses".
+
+## A2. Tipe dan API
+- [x] Tambah tipe `Group`, `GroupMember`, `SharedExpense`, `ExpenseSplit`, `Settlement` di `src/types/database.ts`.
+- [x] `src/features/groups/api.ts` (pola sama dengan `budgets/api.ts`): `useGroups()`, `useGroupMembers(groupId)`, `useCreateGroup()` (rpc `create_group`),
+  `useJoinGroup()` (rpc `join_group`; petakan error `invalid_code` ke "Kode tidak ditemukan"), `useAddGuest()`, `useSharedExpenses(groupId)`
+  (beserta splits), `useCreateSharedExpense()` (hitung porsi dengan `split.ts`, lalu rpc), `useDeleteSharedExpense()`,
+  `useGroupBalances(groupId)` (view `group_member_balances` → `fromDb`), `useCreateSettlement()`.
+- [x] `useGroupRealtime(groupId)`: satu channel Supabase, `postgres_changes` pada `shared_expenses`, `settlements`, `group_members` dengan
+  `filter: group_id=eq.<id>`; setiap event meng-invalidate query grup itu. (`expense_splits` tidak punya `group_id`, jadi cukup refetch
+  saat `shared_expenses` berubah; fungsi SQL atomik memastikan splits sudah ada saat event tiba.) Bersihkan channel saat unmount.
+
+## A3. Daftar, buat, dan gabung grup
+- [x] Ganti isi `app/(tabs)/groups.tsx`: daftar grup + tombol **Buat grup** dan **Gabung dengan kode**.
+- [x] Layar/dialog buat grup (nama) dan gabung (input kode). Tampilkan kode undangan di detail grup dengan tombol **Bagikan**
+  (`Share.share` berisi kode dan tautan `kantongin://group/join/<kode>`).
+- [x] `app/group/join/[code].tsx`: tautan dalam (deep link) yang langsung memanggil gabung. Tetap sediakan input kode manual,
+  karena di Expo Go skema `kantongin://` tidak berlaku.
+
+## A3a. Migrasi `supabase/migrations/0003_member_names.sql`
+RLS `profiles` hanya "own profile", jadi anggota tidak bisa membaca nama anggota lain. Jangan melonggarkan RLS itu.
+- [x] Fungsi `group_member_names(p_group_id uuid) returns table (member_id uuid, display_name text)`: `security definer`,
+  `set search_path = public`, hanya mengembalikan baris bila pemanggil anggota grup (`is_group_member`); nama = `guest_name` atau
+  `profiles.display_name` (null bila kosong, aplikasi memberi nama cadangan). Hak eksekusi hanya `authenticated`.
+- [x] **[BERHENTI: pengguna]** Minta pengguna menempel isi berkas di Supabase SQL Editor dan menekan Run. Tunggu konfirmasi "sukses".
+
+## A4. Detail grup, saldo, pelunasan
+- [x] `app/group/[id].tsx`: nama grup, kode undangan, daftar anggota (tombol **Tambah tamu**), daftar pengeluaran terbaru, dan kartu **Saldo**.
+- [x] Kartu saldo: tampilkan `net_balance` tiap anggota dan daftar transfer hasil `simplifyDebts` ("A membayar B Rp25.000").
+  Tombol **Tandai lunas** pada tiap transfer membuat baris `settlements`. Pengguna hanya boleh menandai transfer yang melibatkan dirinya. Transfer antar-tamu boleh ditandai anggota mana pun, karena tamu tidak punya akun (`canMarkSettled`).
+- [x] Pengaman: bila `Object.values(balances)` tidak berjumlah 0, tampilkan pesan dan jangan menjalankan `simplifyDebts`.
+
+## A5. Pengeluaran bersama: rata, persen, nominal
+- [x] `app/group/new-expense.tsx`: judul, jumlah, pembayar (default: diri sendiri), peserta (centang), pilihan metode (Chip: Rata, Persen, Nominal, Per item).
+  Chip **Per item** baru ditambahkan di A6 bersama formnya.
+- [x] Rata: `splitEqual(total, memberIds, payerId)`. Persen: `splitPercent`. Nominal: `splitExact`. Tampilkan hasil porsi per orang
+  secara langsung sebelum simpan; tombol Simpan nonaktif sampai input valid (persen berjumlah 100, nominal sama dengan total).
+- [x] Tangkap error validasi dari `split.ts` dan tampilkan sebagai teks, bukan crash.
+
+## A5a. Hapus pengeluaran bersama dan batalkan pelunasan
+- [x] Hapus pengeluaran bersama: ketuk pengeluaran di detail grup, lalu konfirmasi di dalam halaman (sama seperti tab Transaksi;
+  `Alert` tidak tampil di web). Pakai `useDeleteSharedExpense` (soft delete). Hanya pembuat pengeluaran (`created_by`) atau pemilik grup
+  (`canDeleteExpense`); anggota lain melihat penjelasannya. Database menegakkan aturan yang sama lewat 0004. Saldo ikut berubah karena view mengabaikan yang terhapus, dan anggota lain melihatnya realtime (event UPDATE
+  tersaring `group_id`).
+- [x] Migrasi `supabase/migrations/0004_group_permissions.sql` (diminta pengguna: kunci juga di database). Idempoten.
+  - Pengeluaran bersama: baca dan catat baru tetap untuk semua anggota (pencatat wajib diri sendiri); ubah/hapus hanya pencatat
+    (`created_by`) atau pembuat grup. Porsi, item, dan penugasan item ikut aturan pengeluarannya, termasuk saat menambah baris.
+    `create_shared_expense` tetap jalan karena pemanggilnya pencatat.
+  - Pelunasan: kolom `deleted_at` dan `created_by` (otomatis dari sesi; baris lama null). Membatalkan (mengisi `deleted_at`) hanya
+    untuk pencatat, pihak yang terlibat, atau pembuat grup. Hapus permanen ditolak dan kolom lain tidak bisa diubah (hak kolom).
+    Alasan soft delete: menurut dokumentasi Supabase Realtime, RLS tidak berlaku untuk event DELETE, sedangkan UPDATE tetap tersaring
+    RLS dan filter `group_id`.
+  - View `group_member_balances` menyaring pelunasan yang dibatalkan.
+  - Diuji di Postgres 14 lokal (tanpa opsi `security_invoker`): dijalankan dua kali tanpa error; 41 skenario lulus, termasuk anggota
+    lain dan bukan anggota ditolak.
+  - Nomor 0004 mengikuti urutan; migrasi fase B, C, D digeser satu nomor.
+- [x] **[BERHENTI: pengguna]** Jalankan `0004_group_permissions.sql` di SQL Editor, lalu konfirmasi. (Sudah dijalankan pengguna.)
+- [x] Batalkan pelunasan: `deleted_at` dan `created_by` di tipe `Settlement`; `useSettlements` (menyaring `deleted_at is null`, terbaru
+  dulu) dan `useCancelSettlement` (soft delete). Riwayat pelunasan di kartu Saldo: ketuk pelunasan, lalu konfirmasi di dalam halaman
+  ("Ya, batalkan"/"Tidak"). Hanya pencatat, pihak yang terlibat, atau pembuat grup (`canCancelSettlement`, sama dengan kebijakan 0004);
+  anggota lain melihat penjelasannya.
+
+## A6. Pengeluaran bersama: per item
+- [x] Bagian dari `app/group/new-expense.tsx` (chip **Per item**): daftar item (nama, harga per baris struk), tiap item punya Chip anggota
+  (tombol cepat "Semua"), field pajak, service, diskon. Pratinjau lewat `computeSplit` (memakai `splitByItems`) beserta total tagihan.
+  Pemetaan form: `byItemInputFromForm`. Belum ada bobot per orang (tiap penanggung berbobot 1) dan jumlah barang (harga = total baris).
+- [x] Simpan lewat `buildSharedExpenseArgs`: `p_total = grandTotal`, `p_items`, `p_splits`, `p_method = 'by_item'`.
+- [x] Item tanpa nama, tanpa harga, atau tanpa penanggung tidak bisa disimpan (pesan jelas, tombol Simpan nonaktif).
+- [x] (Diminta pengguna) `splitByItems` membulatkan sekali per orang: porsi dihitung pecahan persis, lalu sisa rupiah ke sisa bagi
+  terbesar (bila seri, pembayar dulu), bukan per item, agar selisih pembulatan tidak menumpuk.
+
+## A7. Uji dan dokumentasi
+- [x] Tambah unit test untuk fungsi pembantu baru yang murni (mis. pemetaan input form → `p_items`/`p_splits`, validasi jumlah).
+- [x] Perbarui README (status, cara uji dua akun) dan centang kotak di dokumen ini.
+- [x] **[BERHENTI: pengguna]** Uji manual dengan dua akun (buka dua profil browser): A buat grup dan bagikan kode, B bergabung, A tambah pengeluaran per item
+  dengan pajak, B melihatnya **tanpa refresh**, saldo keduanya berjumlah 0, B tandai lunas, saldo jadi 0. Akun C (bukan anggota) tidak bisa melihat grup itu.
+
+## A8. Opsional: porsi pribadi
+Dilewati atas keputusan pengguna (2026-10-14); bisa dikerjakan nanti.
+- [ ] Opsi "Catat porsi saya sebagai pengeluaran pribadi" saat menyimpan pengeluaran bersama: buat `transactions` dengan `shared_expense_id`,
+  `amount` = porsi pengguna, `client_id` baru, kategori dipilih pengguna. Jika pengeluaran dihapus, transaksi pribadi ikut di-soft-delete.
+
+## A9. Pengerasan patungan
+Hasil review: aturan uang patungan hanya dijaga aplikasi dan fungsi, sementara tabelnya masih bisa ditulis langsung lewat API.
+
+Bagian 1: migrasi `supabase/migrations/0006_group_hardening.sql` (idempoten).
+- [x] Pengeluaran bersama hanya lewat rpc: insert/update/delete ke `shared_expenses`, `expense_splits`, `shared_expense_items`,
+  `item_assignments` dicabut dari anon dan authenticated; tersisa `update (deleted_at)` pada `shared_expenses` (siapa yang boleh tetap
+  diatur kebijakan 0004). `shared_expenses.client_id` unik. `create_shared_expense` kini 13 parameter (`p_client_id uuid default null`,
+  security definer): validasi lama + uang bulat, porsi >= 0, pajak/service/diskon >= 0, harga > 0, bobot > 0, peserta tidak dobel,
+  struk milik pemanggil, `created_by = auth.uid()`; client_id yang sama mengembalikan id lama (juga saat dua kiriman bersamaan).
+  Kode error baru: `invalid_amount`, `invalid_price`, `invalid_weight`, `duplicate_member`, `invalid_receipt`, `invalid_client_id`.
+- [x] Pelunasan lewat `record_settlement(p_group_id, p_from, p_to, p_amount, p_client_id)` (security definer): anggota, pihak yang terlibat
+  atau keduanya tamu (`not_involved`), jumlah bulat > 0, `pg_advisory_xact_lock` per grup, lalu ditolak `already_settled` bila melebihi
+  `least(-saldo_pengirim, saldo_penerima)`. Insert langsung ke `settlements` dicabut; `settlements.client_id` unik.
+- [x] Anggota: `create_group` jadi security definer; kebijakan "owner manage members" dihapus; tamu hanya `user_id null`,
+  `role = 'member'`, nama 1–40 huruf, oleh anggota grup.
+- [x] `is_group_member`, `is_group_owner`, `can_edit_shared_expense`, `can_cancel_settlement`: eksekusi hanya untuk authenticated.
+- [x] Uji: Postgres 14 lokal (tanpa `security_invoker`), 0006 dua kali tanpa error, `supabase/tests/group_hardening.sql` 40 skenario lulus;
+  skrip terbukti melaporkan GAGAL bila harapan diubah, dan data uji selalu dibatalkan. Uji bersamaan: dua sesi mencatat pelunasan yang
+  sama, sesi kedua menunggu kunci lalu ditolak `already_settled` (hanya satu baris). Skrip uji adalah satu blok DO yang selalu diakhiri
+  error berisi ringkasan (setara ROLLBACK, dan pesannya terlihat di SQL Editor, yang hanya menampilkan hasil pernyataan terakhir).
+- [x] Nomor migrasi Fase C dan D digeser: C1 `0007_offline.sql`, D1 `0008_insights.sql`.
+- [x] **[BERHENTI: pengguna]** Jalankan `0006_group_hardening.sql` (setelah `0005`) di SQL Editor, lalu tempel dan jalankan
+  `supabase/tests/group_hardening.sql`; hasil yang diharapkan: pesan "LULUS: semua 40 skenario ...". Sampai klien (b) selesai,
+  **Tandai lunas** gagal karena insert langsung ke `settlements` sudah dicabut; segera balas "sudah".
+
+Bagian 2: klien.
+- [x] a. (setelah 0006) `useCreateSharedExpense` mengirim `p_client_id`, dibuat saat form dibuka (`useState` + `Crypto.randomUUID()`).
+- [x] b. (setelah 0006) `useCreateSettlement` memakai rpc `record_settlement` dengan client_id per konfirmasi; `already_settled` →
+  "Pelunasan ini sudah dicatat. Saldo dimuat ulang." lalu invalidate grup. Hapus komentar `ponytail` di `GroupCards.tsx`.
+- [x] c. `useGroupRealtime`: nama channel unik per mount (`group:<id>:<uuid>`).
+- [x] d. `useDeleteSharedExpense` dan `useCancelSettlement`: `.select('id')`; 0 baris → "Anda tidak punya izin atau data sudah berubah.
+  Muat ulang lalu coba lagi."
+- [x] e. Tautan undangan saat belum masuk: `/login?next=/group/join/<kode>`, kembali ke sana setelah masuk (`safeNext` hanya menerima
+  path di dalam aplikasi; diuji).
+- [x] f. `group/[id]` dan `group/new-expense` lewat `RequireAuth` (ke login lalu kembali). Setelah simpan pengeluaran:
+  `router.canGoBack() ? router.back() : router.replace('/group/<id>')`.
+- [x] g. Bagikan di web: bila menu bagikan tidak ada, pesan disalin ke clipboard (`expo-clipboard`) dan muncul "Kode dan tautan disalin.";
+  `AbortError` (menu ditutup) diabaikan.
+- [x] h. `allocate` (dipakai rata dan persen) memakai sisa terbesar, seri ke pembayar dulu: Rp101 rata bertiga = 34/34/33.
+- Tambahan: nama tamu dibatasi 40 huruf juga di aplikasi; pesan untuk kode error baru (dan `not_involved`, `already_settled`) di
+  `RPC_MESSAGES`, diuji.
+
+## UI1. Identitas visual
+Hanya tampilan (tanpa mengubah logika, API, atau migrasi). Arah dan token: `docs/DESIGN.md`.
+- [x] `docs/DESIGN.md`: token warna dan kontras terukur, tipografi, wireframe Beranda dan detail grup, prinsip, tinjauan diri.
+- [x] Warna (`src/constants/theme.ts`): kertas `#F4F7F6`, Tinta, garis, tosca hanya untuk satu progres per layar dan cincin fokus,
+  garis tegas >= 3:1 untuk tepi komponen; mode gelap dari Tinta. Tombol utama Tinta.
+- [x] Tipografi: Poppins (judul, angka besar) dan Inter (isi) lewat `expo-font` + `@expo-google-fonts/*`; render ditahan sampai font
+  siap (maks. 3 detik, lalu font sistem). Skala 44/28/18/15/13, angka tabular.
+- [x] Komponen dasar (`src/components/ui.tsx`): `Display`, `Heading`, `Section`, `Row` baru; Card (hero 24, biasa 16), Button/Input 12,
+  Chip pil, tanpa bayangan; cincin fokus di web; ProgressBar beranimasi sekali (hormati "kurangi gerakan").
+- [x] Logo: `src/components/BrandMark.tsx` (PNG, bukan SVG) di header Beranda dan login. Mode gelap memakai versi putih karena belum ada
+  PNG lockup berwarna untuk latar gelap. Ikon web: `public/index.html` + salinan berkas dari `assets/brand/web` (head-snippet);
+  `web.favicon` di `app.json` dihapus agar Expo tidak membuat favicon sendiri.
+- [x] Ikon tab Feather (`@expo/vector-icons`).
+- [x] Layar: login, Beranda (hero sisa budget), daftar grup (baris bergaris), detail grup (hero saldo Anda, bagian datar, meta terpisah
+  baris). Layar lain ikut komponen dasar.
+- [x] Dicek di Chrome headless: login terang dan gelap pada 360 px dan 1280 px, cincin fokus input dan tombol terlihat. Beranda dan
+  detail grup belum dicek visual (perlu masuk ke Supabase pengguna).
+
+## UI2. Responsif dan karakter
+Hanya tampilan. Masalah dari tangkapan layar web 2000 px: tab bawah membentang penuh, logo terpisah dari isi, dua tombol penuh
+bertumpuk, tepi kiri teks hero tidak sejajar, layar terasa monokrom.
+- [x] Breakpoint `useBreakpoint` (compact < 640, medium 640–1023, expanded >= 1024; nilai di `theme.ts`). `Screen`: penuh /
+  600 di tengah / rata kiri di samping sidebar (600, atau 1040 untuk layar dua kolom).
+- [x] Navigasi expanded: `tabBarPosition: 'left'` + `tabBar` kustom (`src/components/Sidebar.tsx`): logo di atas, menu ikon Feather
+  + label, aktif = Tinta tebal + penanda tosca di sisi. Header logo layar penuh dihapus; di compact/medium logo kecil di kolom isi
+  Beranda, sejajar tepi kiri teks. Header "Patungan" disembunyikan di expanded (judul sudah ada di isi).
+- [x] Dua kolom (`Columns`) di expanded: Beranda (kiri hero lengket, kanan dompet/bulan ini/pengeluaran terbesar/budget), detail grup
+  (kiri saldo Anda + Tambah pengeluaran, kanan pelunasan, pengeluaran, anggota, undang), daftar grup (kiri pengantar + tombol, kanan daftar).
+- [x] `HeroCard` berbentuk balon chat (radius 24 + ekor persegi berputar di kiri bawah, warna kartu, tanpa bayangan).
+- [x] Inset kiri teks hero = inset bagian di bawahnya (`spacing.inset` 20). Hero Beranda: "Catat transaksi" (utama, lebar fleksibel) +
+  "Atur budget" (tombol teks tanpa garis tepi) sebaris, muat di 360 px; aksi "Kelola" di bagian budget dihapus (sudah di hero).
+- [x] `Money`: "Rp" ~55% ukuran, bobot lebih ringan, sejajar baseline, digit tabular; dipakai di hero Beranda dan detail grup.
+- [x] Kuning Koin: titik di ujung progres budget, atau di dekat ekor balon bila tanpa progres. Tidak ada warna baru.
+- [x] Umpan balik tekan (opacity + skala 0,98, 100 ms di web) di Button, Chip, dan baris daftar (`Tappable`); hormati "kurangi gerakan".
+- [ ] Logo mode gelap berwarna: `assets/brand/png/kantongin-horizontal-reversed-1200.png` belum ada; BrandMark tetap memakai versi putih
+  di latar gelap. Tertunda sampai berkas PNG itu dibuat dari `logo/kantongin-horizontal-reversed.svg`.
+- [x] Dicek di Chrome headless dengan sesi palsu dan jaringan ke Supabase diblokir (data kosong): Beranda 360/768/1280/2000 terang dan
+  gelap, daftar grup 360 dan 1280, cincin fokus menu sidebar. Detail grup belum dicek visual (perlu data grup asli).
+
+**Kriteria selesai Fase A**: seluruh alur di A7 lolos; `npm run typecheck`, `npm test`, dan export web bersih; tidak ada insert langsung ke
+`group_members` selain lewat fungsi/kebijakan di atas; semua uang bulat dan melewati `fromDb`.
+
+---
+
+# Fase B: Scan struk
+
+**Tujuan**: foto struk → Edge Function memanggil model AI yang bisa membaca gambar → form review terisi → pengguna koreksi dan konfirmasi → transaksi tersimpan.
+Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field; waktu foto sampai form terisi (persentil 90) di bawah 8 detik; batas harian 10 scan/pengguna.
+
+**Keputusan desain**
+- Kunci API **hanya** di Edge Function (secret). Aplikasi tidak pernah memanggil API model langsung.
+- Hasil model **tidak pernah disimpan sebagai transaksi otomatis**. Selalu lewat layar review (aturan 3 di `AGENTS.md`).
+- Gunakan *tool use* dengan `tool_choice` dipaksa agar keluaran selalu JSON sesuai skema, lalu divalidasi lagi dengan Zod.
+- Model dibaca dari secret `ANTHROPIC_MODEL`; default `claude-haiku-5-5` (hemat). Jika akurasi di uji B8 di bawah target, naikkan ke
+  model yang lebih kuat (mis. `claude-sonnet-5-5`) tanpa mengubah kode.
+- Struk Indonesia: pemisah ribuan titik (`15.000`), ada PPN (11% atau 12%), service charge, baris "pembulatan", item bisa dua baris
+  (nama lalu qty × harga). Semua uang keluar sebagai **bilangan bulat rupiah**.
+
+## B0. Yang harus disiapkan pengguna (agen hanya menjelaskan)
+- [ ] **[BERHENTI: pengguna]** Buat API key di platform.claude.com (dulu console.anthropic.com; penagihan API terpisah dari langganan
+  Claude; pasang batas pengeluaran bulanan). Jangan tempel key ke chat, kode, atau `.env` aplikasi. Key hanya dipakai di langkah B3
+  sebagai secret Edge Function.
+- [ ] **[BERHENTI: pengguna]** Di folder proyek: `npx supabase init` (karena belum ada `supabase/config.toml`; tidak mengubah migrasi),
+  `npx supabase login`, lalu `npx supabase link --project-ref <ID proyek>` (password database boleh dikosongkan). Cek dengan
+  `npx supabase secrets list`. Jangan jalankan `supabase db push` atau `supabase db reset` (lihat aturan riwayat migrasi di atas).
+  Instruksi lengkap untuk pengguna sudah ditulis di sesi B0.
+
+## B1. Migrasi `supabase/migrations/0005_receipts.sql`
+- [x] Bucket privat `receipts` dengan batas 5 MB dan tipe `image/jpeg, image/png, image/webp`, plus kebijakan folder milik sendiri
+  (bagian ini dikomentari di `0001`, jadi **belum ada** di database):
+  ```sql
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('receipts', 'receipts', false, 5242880, array['image/jpeg','image/png','image/webp'])
+  on conflict (id) do nothing;
+
+  drop policy if exists "own receipt files" on storage.objects;
+  create policy "own receipt files" on storage.objects for all
+    using (bucket_id = 'receipts' and (storage.foldername(name))[1] = auth.uid()::text)
+    with check (bucket_id = 'receipts' and (storage.foldername(name))[1] = auth.uid()::text);
+  ```
+  Path file: `{user_id}/{receipt_id}.jpg`.
+- [x] Kuota harian atomik (hanya bisa dipanggil service role, jadi pengguna tidak bisa memalsukannya). Hari dihitung zona Asia/Jakarta:
+  ```sql
+  create or replace function public.consume_scan(p_user uuid, p_limit int) returns int
+  language sql security definer set search_path = public as $$
+    insert into ai_usage (user_id, day, scan_count)
+    values (p_user, (now() at time zone 'Asia/Jakarta')::date, 1)
+    on conflict (user_id, day) do update set scan_count = ai_usage.scan_count + 1
+      where ai_usage.scan_count < p_limit
+    returning scan_count;
+  $$;
+  create or replace function public.refund_scan(p_user uuid) returns void
+  language sql security definer set search_path = public as $$
+    update ai_usage set scan_count = greatest(scan_count - 1, 0)
+    where user_id = p_user and day = (now() at time zone 'Asia/Jakarta')::date;
+  $$;
+  revoke all on function public.consume_scan(uuid, int) from public, anon, authenticated;
+  revoke all on function public.refund_scan(uuid) from public, anon, authenticated;
+  ```
+  `consume_scan` mengembalikan `null` (tanpa baris) bila batas harian tercapai.
+  Penyesuaian di berkas: bucket yang sudah ada disamakan pengaturannya (`on conflict do update`, termasuk dibuat privat); kebijakan
+  storage `to authenticated`; `p_limit` 0 berarti scan dimatikan; `grant execute ... to service_role` eksplisit. Diuji di Postgres 14
+  lokal dengan tiruan skema storage: dijalankan dua kali tanpa error, 21 skenario lulus (batas ke-11 ditolak, refund, pengguna dan
+  anon tidak bisa memanggil fungsi kuota atau mengubah `ai_usage`, file hanya di folder sendiri).
+- [x] **[BERHENTI: pengguna]** Pengguna menjalankan SQL ini di SQL Editor, lalu konfirmasi.
+
+## B2. Edge Function `supabase/functions/scan-receipt/index.ts`
+Ganti placeholder 501. Tambahkan `supabase/functions/_shared/cors.ts` (header CORS + penanganan `OPTIONS`).
+Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`.
+
+- [ ] Alur permintaan `POST { receipt_id }`:
+  1. Ambil `Authorization`; buat klien Supabase dengan token pengguna, `auth.getUser()`; gagal → 401.
+  2. Baca baris `receipts` lewat klien pengguna (RLS memastikan miliknya); tidak ada → 404; status bukan `processing` → 409.
+  3. Panggil `consume_scan(user, limit)` lewat klien service role (limit dari secret `SCAN_DAILY_LIMIT`, default 10). Hasil `null` → 429 dengan
+     `{ error: "daily_limit", limit }`.
+  4. Unduh gambar dari Storage (service role) dan ubah ke base64 dengan `encodeBase64` (jangan `String.fromCharCode(...bytes)`, bisa meledakkan stack).
+  5. `POST https://api.anthropic.com/v1/messages` dengan header `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json`.
+     Isi: `model`, `max_tokens: 2000`, `system` (prompt di bawah), satu `tool` bernama `save_receipt` dengan `input_schema` di bawah,
+     `tool_choice: { type: "tool", name: "save_receipt" }`, `messages: [{ role: "user", content: [{ type: "image", source: { type: "base64",
+     media_type: "image/jpeg", data } }, { type: "text", text: "Ekstrak struk ini." }] }]`. Batasi waktu tunggu 25 detik.
+  6. Ambil blok `tool_use`, validasi dengan Zod, bulatkan semua uang ke integer, hitung peringatan (lihat B4 `reconcile`).
+  7. Simpan: `update receipts` (merchant, receipt_date, subtotal, tax, service_charge, discount, total, `raw_result`, status `needs_review`),
+     hapus lalu isi ulang `receipt_items`. Cocokkan `suggested_category` ke `categories` (kategori sistem + milik pengguna) berdasarkan nama; tidak cocok → `null`.
+  8. Jika langkah 5–7 gagal: `refund_scan`, set `status='failed'` dan `error_message` singkat (tanpa isi gambar), balas 502/422.
+  9. Balas `{ receipt_id, status, warnings: string[] }`.
+- [ ] `input_schema` (semua uang integer rupiah, `null` bila tidak terbaca):
+  ```json
+  { "type": "object", "required": ["items", "total"], "properties": {
+    "merchant": { "type": ["string","null"] },
+    "date": { "type": ["string","null"], "description": "YYYY-MM-DD" },
+    "items": { "type": "array", "items": { "type": "object", "required": ["name","total_price"], "properties": {
+      "name": { "type": "string" }, "quantity": { "type": "number" },
+      "unit_price": { "type": ["integer","null"] }, "total_price": { "type": "integer" } } } },
+    "subtotal": { "type": ["integer","null"] }, "tax": { "type": ["integer","null"] },
+    "service_charge": { "type": ["integer","null"] }, "discount": { "type": ["integer","null"] },
+    "rounding": { "type": ["integer","null"] }, "total": { "type": "integer" },
+    "suggested_category": { "type": ["string","null"] }, "confidence": { "type": "number", "minimum": 0, "maximum": 1 } } }
+  ```
+- [ ] Prompt sistem (Bahasa Indonesia, singkat): ekstrak hanya yang tercetak di struk; jangan menebak angka; titik adalah pemisah ribuan;
+  diskon dan pembulatan dicatat terpisah; `total` adalah jumlah akhir yang dibayar; `suggested_category` dipilih dari daftar nama kategori
+  pengeluaran pengguna yang disisipkan di prompt; bila bukan struk, kembalikan `items: []` dan `total: 0`.
+- [ ] Jangan `console.log` gambar, base64, atau isi respons model. Log cukup berisi receipt_id, status, dan durasi.
+
+## B3. Deploy fungsi
+- [ ] **[BERHENTI: pengguna]** Jalankan berurutan (agen menuliskan perintah persis dengan ID proyek pengguna, tanpa key):
+  ```bash
+  npx supabase secrets set ANTHROPIC_API_KEY=<key-anda> ANTHROPIC_MODEL=claude-haiku-5-5 SCAN_DAILY_LIMIT=10
+  npx supabase functions deploy scan-receipt
+  ```
+  Konfigurasi `[functions.scan-receipt] verify_jwt = true` di `supabase/config.toml` bila berkas itu dibuat.
+
+## B4. Klien: logika murni dan API
+- [ ] `src/features/receipts/reconcile.ts` + test: `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →
+  `{ expectedTotal, diff, ok }` dengan `expectedTotal = Σitems + tax + service − discount + rounding`; `ok` bila `|diff| <= toleransi` (default Rp100,
+  karena pembulatan struk). Sertakan test untuk struk pas, selisih kecil, selisih besar, dan nilai `null`.
+- [ ] `src/features/receipts/prepare.ts`: kecilkan gambar dengan `expo-image-manipulator` (lebar 1200 px, JPEG 0.7); target di bawah 1,5 MB.
+- [ ] `src/features/receipts/api.ts`: `useScanReceipt()` → buat `receipt_id` (`Crypto.randomUUID()`), unggah ke `receipts/{user_id}/{receipt_id}.jpg`
+  (di React Native, ubah URI → `ArrayBuffer` dengan `fetch(uri).then(r => r.arrayBuffer())`; periksa dokumentasi Expo SDK 57 bila API berubah),
+  insert baris `receipts` status `processing`, panggil `supabase.functions.invoke('scan-receipt', { body: { receipt_id } })`;
+  petakan 429 → "Batas scan hari ini tercapai", 422/502 → "Struk tidak terbaca, isi manual atau foto ulang". Tambah `useReceipt(id)` dan `useConfirmReceipt()`.
+
+## B5. Layar kamera dan review
+- [ ] `app/scan/camera.tsx`: `expo-camera` (izin kamera dengan pesan jelas) + tombol **Pilih dari galeri** (`expo-image-picker`). Di web, pakai image picker saja.
+- [ ] `app/scan/review.tsx`: form terisi dari hasil scan: toko, tanggal, daftar item (bisa ubah/hapus/tambah), pajak, service, diskon, total, kategori, dompet.
+  Tampilkan `reconcileReceipt`: bila tidak cocok, banner kuning "Total tidak sama dengan jumlah item + pajak, periksa lagi". Tampilkan foto struk (URL bertanda tangan sementara).
+- [ ] Tombol masuk: **Scan struk** di Beranda dan di form `transaction/new`. Daftarkan layar baru di `app/_layout.tsx`.
+
+## B6. Konfirmasi menjadi transaksi
+- [ ] Konfirmasi membuat **satu** transaksi: `amount = total` (angka yang sudah dikoreksi pengguna), `merchant`, `occurred_at` dari tanggal struk, `receipt_id`,
+  `client_id` baru; set `receipts.status = 'confirmed'`. Dua kali tekan tidak boleh menggandakan (nonaktifkan tombol saat proses + `client_id`).
+- [ ] Struk yang `failed` atau ditinggalkan tetap bisa dibuka lagi dari riwayat atau dihapus (hapus juga fotonya dari Storage).
+
+## B7. Opsional: pecah per kategori dan hubungan ke patungan
+- [ ] Pecah per kategori: jika item punya kategori berbeda, buat beberapa transaksi; bagi pajak/service/diskon proporsional dengan `allocate` dari `split.ts`
+  (jumlah semua transaksi harus sama persis dengan total).
+- [ ] **Setelah Fase A**: tombol **Bagi dengan teman** di review membuka `app/group/new-expense` mode per item, terisi item, pajak, service, diskon, dan `receipt_id`.
+
+## B8. Evaluasi akurasi
+- [ ] **[BERHENTI: pengguna]** Pengguna memotret minimal 30 struk nyata (variasi: minimarket, restoran dengan service, struk kusam, struk panjang).
+- [ ] Buat `docs/scan-eval.md`: tabel per struk (toko, jumlah field yang dikoreksi, total cocok ya/tidak, durasi). Hitung persentase yang
+  disimpan dengan koreksi ≤ 2 field dan persentil 90 durasi. Bila di bawah target, coba model yang lebih kuat atau perbaiki prompt, lalu ukur ulang.
+
+**Kriteria selesai Fase B**: alur foto → review → transaksi berjalan di HP dan web; batas harian bekerja (percobaan ke-11 ditolak dengan pesan jelas);
+kunci API tidak muncul di kode, log, atau bundle (`grep -r "sk-ant" .` kosong); gagal scan tidak mengurangi kuota; test `reconcile` lulus.
+
+---
+
+# Fase C: Mode offline (dompet, transaksi, budget)
+
+**Tujuan**: pengguna bisa mencatat, mengubah, dan menghapus transaksi, dompet, dan budget tanpa internet; perubahan tersinkron otomatis saat online.
+Ini fase yang paling banyak mengubah kode, jadi dikerjakan setelah A dan B. Patungan dan scan struk tetap butuh internet.
+
+**Keputusan desain (jangan diubah tanpa alasan kuat)**
+- **Hanya native (iOS/Android).** Dukungan SQLite di web masih eksperimental; web tetap memakai jalur online yang sudah ada. Buat antarmuka repositori
+  (`src/features/<domain>/repo.ts`) dengan dua implementasi: `remote` (kode Supabase sekarang) dan `local` (SQLite), dipilih lewat `Platform.OS`.
+  Hook di `api.ts` memanggil repositori, bukan Supabase langsung.
+- **ID dibuat di klien.** Baris baru memakai `id = UUID klien` (dan `client_id = id` untuk transaksi), jadi ID lokal = ID server dan tidak perlu pemetaan.
+- **Tanpa antrean outbox terpisah.** Tiap baris lokal punya kolom `dirty` (0/1). Push = upsert semua baris `dirty = 1` berdasarkan `id`, lalu tandai bersih. Aman diulang (idempoten).
+- **Konflik = yang terakhir menulis menang.** Pull tidak menimpa baris yang masih `dirty` di perangkat; baris itu akan dikirim pada push berikutnya dan menimpa server.
+  Data tiap pengguna bersifat pribadi, jadi konflik nyata hanya terjadi bila dua perangkat mengubah baris yang sama.
+- **Hapus = soft delete** di kedua sisi. Tabel `budgets` belum punya `deleted_at`: tambahkan di migrasi C1.
+- **Saldo dompet dihitung lokal** dengan rumus yang sama dengan view `wallet_balances`
+  (saldo awal + pemasukan − pengeluaran − transfer keluar + transfer masuk, hanya baris tidak terhapus). Taruh sebagai fungsi murni + test.
+- Kategori disalin ke lokal hanya untuk dibaca (cache).
+
+## C1. Migrasi `supabase/migrations/0007_offline.sql`
+- [ ] `alter table budgets add column if not exists deleted_at timestamptz;` dan indeks `budgets (user_id, updated_at)`.
+- [ ] Pastikan semua tabel yang disinkronkan punya indeks `(user_id, updated_at)` (wallets, transactions, budgets; categories pada `user_id`).
+- [ ] Ubah `useBudgets`/`useSaveBudget`/`useDeleteBudget`/`useCopyBudgets` (di `src/features/budgets/api.ts`): baca dengan `.is('deleted_at', null)`,
+  hapus = isi `deleted_at`, simpan ulang (upsert) mengosongkan `deleted_at`, karena unik `(user_id, category_id, month)` juga mencakup baris yang sudah terhapus.
+- [ ] **[BERHENTI: pengguna]** Jalankan SQL di SQL Editor, lalu konfirmasi.
+
+## C2. Database lokal
+- [ ] `npx expo install @react-native-community/netinfo` (expo-sqlite sudah terpasang).
+- [ ] `src/db/local.ts`: buka `kantongin.db`; `src/db/migrations.ts`: migrasi bernomor memakai `PRAGMA user_version`.
+  Tabel: `wallets`, `categories`, `transactions`, `budgets` (kolom sama dengan server + `dirty INTEGER DEFAULT 0`), dan `sync_state (table_name PRIMARY KEY, cursor TEXT)`.
+- [ ] Database lokal terikat pada satu `user_id`; simpan di `sync_state` dan kosongkan semuanya bila pengguna lain masuk.
+
+## C3. Repositori lokal
+- [ ] Untuk `transactions`, `wallets`, `budgets`: implementasi `local` (baca dari SQLite; tulis = ubah baris + `dirty=1` + `updated_at` lokal) dan `remote` (kode sekarang).
+  Setelah tulis lokal: invalidate query TanStack dan jadwalkan sinkron (debounce 1 detik).
+- [ ] Fungsi murni `computeWalletBalances(wallets, transactions)` di `src/features/wallets/balance.ts` + test, termasuk transfer dan baris terhapus.
+- [ ] Hook membaca lewat repositori sehingga layar (`Beranda`, `Transaksi`, `Budget`, form) tidak perlu tahu sumbernya.
+
+## C4. Mesin sinkron (`src/db/sync.ts`)
+Tulis terhadap antarmuka `LocalStore` dan `RemoteApi` agar bisa diuji dengan tiruan di memori (tanpa `expo-sqlite`).
+- [ ] `syncAll()`: urutan **push lalu pull**, per tabel, dengan kunci agar tidak berjalan ganda.
+  - Push: ambil baris `dirty=1`, kirim `upsert` per 200 baris (`onConflict: 'id'`); sukses → `dirty=0`. Gagal di tengah → baris tetap `dirty`.
+  - Pull: `select * where updated_at > cursor order by updated_at limit 1000`, ulangi sampai habis; lewati baris yang `dirty` lokal;
+    simpan cursor = `updated_at` terbesar. Gunakan `updated_at` dari server sebagai cursor (bukan jam perangkat).
+- [ ] Pemicu: aplikasi dibuka, kembali ke foreground (`AppState`), koneksi kembali (`NetInfo`), setelah tulis lokal (debounce), tarik-untuk-segarkan.
+  Gagal → coba lagi dengan backoff (5 dtk, 15 dtk, 60 dtk, maksimum 5 menit); jangan mencoba saat `NetInfo` melaporkan offline.
+- [ ] Unit test (vitest, tiruan di memori): push baris baru; push ulang tidak menggandakan; pull baris yang lebih baru; pull tidak menimpa baris `dirty`;
+  soft delete merambat dua arah; kegagalan di tengah push meninggalkan sisa tetap `dirty`; paginasi cursor melewati 1000 baris.
+
+## C5. Autentikasi saat offline
+- [ ] `AuthProvider`: sesi tersimpan harus tetap dianggap masuk saat offline. Jangan arahkan ke layar login karena gagal refresh token akibat jaringan;
+  hanya keluarkan pengguna bila server menolak token (error autentikasi), bukan error jaringan.
+- [ ] Keluar: bila ada baris `dirty`, tanyakan konfirmasi ("Ada N perubahan belum tersinkron"); setelah keluar, kosongkan database lokal.
+
+## C6. Antarmuka status
+- [ ] Indikator kecil di Beranda dan Pengaturan: "Offline", "Menyinkronkan…", "N perubahan menunggu", atau "Tersinkron HH:MM".
+- [ ] Pengaturan: tombol **Sinkronkan sekarang**.
+- [ ] Setiap pesan error jaringan di layar tulis diganti: pencatatan tidak pernah gagal karena offline.
+
+## C7. Uji
+- [ ] **[BERHENTI: pengguna]** Di HP: matikan internet, catat 3 transaksi, ubah budget, hapus 1 transaksi, tutup aplikasi sepenuhnya, buka lagi (data masih ada),
+  nyalakan internet; dalam beberapa detik data muncul di web dan di Supabase Table Editor tanpa duplikat. Ulangi dengan dua perangkat yang mengubah baris sama.
+- [ ] Perbarui README (status) dan centang kotak.
+
+**Kriteria selesai Fase C**: skenario C7 lolos; test mesin sinkron lulus; web tetap berfungsi seperti sebelumnya; tidak ada panggilan Supabase langsung di layar
+(semua lewat repositori); `typecheck` dan export web bersih.
+
+---
+
+# Fase D: Insight dan saran hemat
+
+**Tujuan**: ringkasan bulanan, deteksi lonjakan, saran budget bulan depan dengan estimasi hemat dalam rupiah, prakiraan akhir bulan, dan deteksi langganan.
+Aturan inti (nomor 3 di `AGENTS.md`): **semua angka dihitung kode**; model bahasa hanya menulis penjelasan dari angka itu.
+
+**Keputusan desain**
+- Logika hitung berupa fungsi murni di `supabase/functions/_shared/insights.ts` (tanpa API Deno agar bisa diuji vitest). Ubah `vitest.config.mjs`
+  agar `include` mencakup `supabase/functions/_shared/**/*.test.ts`.
+- Aturan deterministik (semua ambang dijadikan konstanta bernama dan diuji):
+  - **Lonjakan**: kategori bulan ini > 1,3 × rata-rata 3 bulan sebelumnya, selisih ≥ Rp50.000, dan ada data minimal 2 bulan.
+  - **Saran budget bulan depan** per kategori: dasar = rata-rata 3 bulan (atau bulan lalu bila data < 3 bulan), dibulatkan ke Rp5.000.
+    Kategori *dapat dikurangi* (Hiburan, Belanja Online, Makan & Minum, Langganan) disarankan dasar × 0,9; kategori lain = dasar.
+    `estimasi_hemat = dasar − saran`. Tampilkan angka dasarnya di samping saran.
+  - **Prakiraan akhir bulan** (bulan berjalan): pengeluaran sejauh ini ÷ hari berlalu × hari dalam periode; bandingkan dengan total budget.
+  - **Langganan**: pengeluaran dengan penjual (huruf kecil, tanpa angka/spasi ganda) yang sama muncul ≥ 3 kali dengan jarak 28–31 hari (± 3) dan nominal ± 10%.
+  - Data kurang dari 1 bulan penuh → tampilkan "Data belum cukup" (jangan mengarang saran).
+- **Pagar narasi**: setelah model menulis penjelasan, periksa bahwa setiap angka di teks ada di kumpulan angka `payload`. Bila ada angka asing, buang
+  narasi model dan pakai narasi templat deterministik. Model hanya boleh menulis 3 sampai 5 kalimat, tanpa angka baru, tanpa saran investasi.
+
+## D1. Migrasi `supabase/migrations/0008_insights.sql`
+- [ ] Indeks unik `insights (user_id, month, kind)` (satu baris per jenis per bulan; payload berisi daftar), agar pembuatan ulang bersifat upsert.
+- [ ] Fungsi `public.spending_by_category(p_from timestamptz, p_to timestamptz) returns table (category_id uuid, total numeric)`,
+  `security invoker` (RLS berlaku), menjumlah `transactions` jenis expense yang tidak terhapus dalam rentang.
+- [ ] `consume_insight(p_user uuid, p_limit int)` mirip `consume_scan` (kolom `insight_count`), hanya untuk service role.
+- [ ] **[BERHENTI: pengguna]** Jalankan SQL, konfirmasi.
+
+## D2. Logika murni + test
+- [ ] `supabase/functions/_shared/insights.ts`: `detectAnomalies`, `suggestBudgets`, `forecastMonthEnd`, `detectRecurring`, `buildTemplateNarrative`, `numbersInPayload`, `narrativeIsSafe`.
+  Test lengkap: ambang tepat di batas, data < 3 bulan, bulan tanpa data, pembulatan Rp5.000, dua langganan dengan nominal berbeda, narasi dengan angka asing ditolak.
+
+## D3. Edge Function `supabase/functions/generate-insights/index.ts`
+- [ ] `POST { month?: "YYYY-MM-01" }`: autentikasi pengguna → `consume_insight` (batas 5/hari) → ambil data lewat klien pengguna → hitung dengan `_shared/insights.ts`
+  → minta model (secret `ANTHROPIC_API_KEY` yang sama; model murah) menulis narasi dari `payload` → `narrativeIsSafe` → upsert ke `insights`
+  (`kind`: `monthly_summary`, `anomaly`, `budget_suggestion`, `forecast`, `subscription`). Gagal memanggil model → tetap simpan dengan narasi templat.
+- [ ] **[BERHENTI: pengguna]** `npx supabase functions deploy generate-insights`.
+- [ ] Penjadwalan otomatis bulanan di luar cakupan awal; insight dibuat saat pengguna membuka tab dan belum ada untuk bulan terakhir, atau menekan **Perbarui**.
+
+## D4. Layar Insight
+- [ ] `app/(tabs)/insights.tsx` (ganti placeholder): kartu **Ringkasan bulan lalu**, **Lonjakan**, **Saran budget bulan depan**, **Prakiraan akhir bulan**, **Langganan**.
+- [ ] Tombol **Terapkan ke budget bulan depan** pada kartu saran: simpan saran ke `budgets` bulan berikutnya (pakai `useSaveBudget`, per kategori, tanpa menimpa tanpa konfirmasi).
+- [ ] Pada langganan terdeteksi: **Simpan sebagai langganan** membuat baris `recurring_rules` (`auto_detected = true`).
+- [ ] Teks kaki di semua kartu: "Saran berdasarkan catatanmu, bukan nasihat keuangan."
+
+**Kriteria selesai Fase D**: dengan data uji 3 bulan, tiap angka di layar cocok dengan hitungan manual; narasi tidak memuat angka di luar payload;
+pengguna baru tanpa data melihat "Data belum cukup"; test `_shared/insights` lulus; kunci API tidak bocor.
+
+---
+
+# Lampiran: catatan skema dan jebakan yang sudah diketahui
+
+1. **View `budget_progress` jangan dipakai.** Ia memakai `date_trunc('month', occurred_at)` pada zona UTC dan mengabaikan `profiles.month_start_day`,
+   sehingga hasilnya bergeser untuk pengguna di Jakarta. Aplikasi menghitung realisasi budget di klien dengan `periodFor` (`src/lib/date.ts`).
+2. `profiles.month_start_day` (tanggal gajian) belum dipakai di layar mana pun; semua periode memakai tanggal 1. Menambahkannya = pengaturan di tab
+   Pengaturan + mengganti pemanggilan `periodFor(new Date())` di Beranda, Transaksi, Budget, dan form transaksi.
+3. `ai_usage.day` bawaan memakai `current_date` (UTC). Fungsi baru di atas memakai tanggal Asia/Jakarta secara eksplisit; jangan mencampur keduanya.
+4. Bucket Storage `receipts` belum ada sampai migrasi B1 dijalankan.
+5. Hanya pemilik grup yang boleh menambah anggota (RLS); bergabung dan tamu ditangani oleh A1. Nama anggota lain dibaca lewat fungsi `group_member_names` (A3a), bukan langsung dari `profiles`.
+6. Konfirmasi email dimatikan hanya untuk pengembangan. Nyalakan lagi dan atur SMTP sebelum rilis publik.
+7. Identitas aplikasi masih `com.example.kantongin` di `app.json`; ganti sebelum build store. Nama "Kantongin" belum dicek ketersediaannya di store/domain.
+8. Belum ada notifikasi push (di Expo Go terbatas). Peringatan budget saat ini hanya di dalam aplikasi; push butuh development build (EAS).
+9. Kunci di `.env` adalah kunci publik (anon/publishable). Kunci `service_role`/`secret` tidak boleh masuk ke aplikasi atau repositori.
+
+## Backlog di luar fase (urutan bebas, setelah A sampai D)
+Pengaturan tanggal gajian · target tabungan (`goals`) · daftar dan pengingat langganan (`recurring_rules`) · hapus akun beserta datanya ·
+ekspor CSV · login Google/Apple · notifikasi push via development build · tanya-jawab dengan data sendiri (F19) · rilis APK/PWA (EAS) ·
+bahasa dan mata uang lain.

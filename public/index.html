@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <!-- Ikon dan manifest: assets/brand/web/head-snippet.html (berkasnya disalin ke public/). -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0E9F8E">
+    <!-- Gaya dasar react-native-web: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+        /* Warna kertas sebelum aplikasi dimuat, agar tidak berkedip putih (docs/DESIGN.md). */
+        background-color: #F4F7F6;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background-color: #071A19;
+        }
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Aktifkan JavaScript untuk memakai Kantongin.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,0 +1,106 @@
+# Kantongin
+
+Aplikasi pencatat keuangan (iOS, Android, web/PWA) dengan scan struk, patungan, dan saran hemat.
+Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs/DESIGN.md` (arah desain, warna, tipografi),
+`assets/brand/BRAND.md` (logo), dan PRD (dokumen terpisah).
+
+## Status kerangka ini
+
+| Bagian | Status |
+| --- | --- |
+| Login / daftar (email + kata sandi) | Siap |
+| Dompet, kategori, catat transaksi, hapus (ketuk transaksi, lalu konfirmasi) | Siap |
+| Beranda: saldo, pemasukan/pengeluaran bulan ini, kategori terbesar | Siap |
+| Budget per kategori: atur per bulan, progres di Beranda, peringatan di 80% dan 100%, salin dari bulan lalu | Siap + 10 unit test |
+| Logika patungan (rata, persen, nominal, per item, penyederhanaan utang) | Siap + unit test |
+| Skema database + RLS | Siap (`supabase/migrations/0001_init.sql`) |
+| Migrasi patungan (`0002_patungan.sql`: buat/gabung grup, pengeluaran bersama, tamu, realtime) | Siap (sudah dijalankan) |
+| Migrasi nama anggota (`0003_member_names.sql`: nama sesama anggota grup tanpa membuka tabel profil) | Siap (sudah dijalankan) |
+| Migrasi izin patungan (`0004_group_permissions.sql`: ubah/hapus pengeluaran hanya pencatat atau pembuat grup, pelunasan bisa dibatalkan) | Siap (sudah dijalankan) |
+| Migrasi scan struk (`0005_receipts.sql`: bucket foto struk privat, kuota scan harian) | Siap (sudah dijalankan) |
+| Migrasi pengerasan patungan (`0006_group_hardening.sql`: pengeluaran dan pelunasan hanya lewat fungsi, cegah pelunasan ganda; uji: `supabase/tests/group_hardening.sql`) | Siap (sudah dijalankan) |
+| Patungan: API + realtime (`src/features/groups/api.ts`), daftar/buat/gabung grup, kode undangan + Bagikan, tautan `group/join/<kode>`, detail grup (anggota, tamu, pengeluaran, saldo, Tandai lunas), form pengeluaran bersama (rata, persen, nominal), form pengeluaran bersama per item (pajak, service, diskon), hapus pengeluaran (ketuk pengeluaran, lalu konfirmasi), batalkan pelunasan (ketuk riwayat pelunasan, lalu konfirmasi) | Siap + unit test |
+| Identitas visual dan responsif (logo, warna, Poppins + Inter, ikon Feather, ikon PWA, sidebar di layar lebar, dua kolom; `docs/DESIGN.md`) | Siap; detail grup perlu dicek visual; logo berwarna mode gelap tertunda |
+| Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
+| Offline-first (SQLite + sync) | Belum; saat ini wajib online |
+
+## Menjalankan
+
+### 1. Siapkan Supabase (gratis)
+1. Buat proyek di https://supabase.com.
+2. Buka **SQL Editor**, lalu jalankan berkas di `supabase/migrations/` satu per satu sesuai nomor (`0001_init.sql`, `0002_...`, dan
+   seterusnya): tempel isinya, lalu **Run**. `0001` cukup dijalankan sekali; berkas lain aman dijalankan ulang.
+   Jika ada error, kirim pesan errornya agar bisa diperbaiki.
+3. Untuk development, matikan konfirmasi email: **Authentication > Providers > Email > Confirm email: off**.
+4. Salin **Project URL** dan **anon public key** dari **Project Settings > API**.
+
+### 2. Isi environment
+```bash
+cp .env.example .env
+# isi EXPO_PUBLIC_SUPABASE_URL dan EXPO_PUBLIC_SUPABASE_ANON_KEY
+```
+
+### 3. Jalankan di HP
+```bash
+npm install
+npx expo start
+```
+Pasang **Expo Go** di HP (Play Store / App Store), lalu pindai QR dari terminal.
+HP dan laptop harus satu Wi-Fi. Untuk web: tekan `w` atau `npm run web`.
+
+Setelah mengubah `.env`, mulai ulang dengan `npx expo start -c`.
+
+## Cara kerja budget
+- Budget disimpan per kategori per bulan di tabel `budgets` (tidak perlu SQL tambahan).
+- Pengeluaran yang dihitung adalah transaksi berjenis pengeluaran yang punya kategori, pada periode bulan berjalan.
+- Saat mencatat pengeluaran, form menampilkan sisa budget dan memberi peringatan bila akan mencapai 80% atau melewati batas.
+
+## Patungan
+- Buat grup di tab **Patungan**, lalu bagikan kode undangan. Teman yang punya akun bergabung lewat kode atau tautan;
+  teman tanpa akun ditambahkan sebagai tamu.
+- Cara bagi: rata, persen, nominal, atau per item (dengan pajak, service, dan diskon). Porsi dihitung aplikasi dalam rupiah bulat,
+  dan jumlah porsi selalu sama dengan total tagihan.
+- Saldo dan saran pelunasan dihitung dari pengeluaran dan pelunasan yang belum dihapus atau dibatalkan.
+- Izin dikunci di database (`0004`): pengeluaran hanya bisa diubah atau dihapus pencatatnya atau pembuat grup; pelunasan hanya bisa
+  dibatalkan pencatatnya, pihak yang terlibat, atau pembuat grup. Setelah `0006`, pengeluaran dan pelunasan hanya bisa dibuat lewat
+  fungsi database yang memeriksa angka, dan pelunasan yang melebihi utang (mis. ditandai dari dua HP sekaligus) ditolak.
+- Tautan undangan yang dibuka sebelum masuk akan kembali ke undangan itu setelah masuk.
+
+### Uji dengan dua akun
+1. Buka aplikasi di web dengan dua profil browser (atau satu jendela biasa dan satu jendela penyamaran), lalu daftar akun A dan B.
+2. A: tab Patungan > **Buat grup**, buka grup itu, lalu **Bagikan** atau salin kode undangan.
+3. B: tab Patungan > **Gabung dengan kode** (atau buka tautan undangan).
+4. A: **+ Tambah pengeluaran** > **Per item**, dibayar A. Contoh: Nasi goreng 50.000 (A dan B), Es teh 10.000 (B), pajak 6.000,
+   diskon 1.000. Pratinjau: total 65.000, porsi A 27.083, porsi B 37.917. **Simpan**.
+   B melihatnya tanpa memuat ulang halaman, dan jumlah saldo semua anggota 0.
+5. B: **Tandai lunas** pada saran pelunasan B. Saldo B dan A menjadi lunas di kedua layar.
+6. Akun ketiga (C) yang bukan anggota tidak melihat grup itu.
+
+## Perintah berguna
+```bash
+npm run typecheck   # cek tipe TypeScript
+npm test            # unit test (logika uang dan patungan)
+npx expo export --platform web   # build PWA ke folder dist/
+```
+
+## Build APK untuk dibagikan (Android)
+```bash
+npm i -g eas-cli
+eas login
+eas build -p android --profile preview
+```
+Ganti `bundleIdentifier` / `package` di `app.json` (sekarang `com.example.kantongin`) dengan milik Anda sebelum build.
+
+## Struktur singkat
+```
+app/            halaman (Expo Router): (auth)/login, (tabs)/*, transaction/new, budget/index, group/*
+src/components  komponen UI
+src/features    logika per domain: auth, wallets, transactions, groups (split.ts)
+src/lib         supabase client, format uang, periode bulanan
+supabase/       migrations/ dan functions/ (scan-receipt masih placeholder)
+```
+
+## Langkah berikutnya
+Rencana kerja lengkap ada di [`docs/PLAN.md`](docs/PLAN.md), ditulis agar bisa dieksekusi agen CLI
+(aturan proyek ada di [`AGENTS.md`](AGENTS.md)). Urutan: **Fase A** Patungan, **Fase B** Scan struk,
+**Fase C** Offline-first, **Fase D** Insight bulanan. Budget per kategori sudah selesai.

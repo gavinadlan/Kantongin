@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Kantongin",
+    "slug": "kantongin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.kantongin"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0E9F8E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.example.kantongin"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "scheme": "kantongin",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan kamera untuk memotret struk belanja."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Izinkan akses foto untuk memilih gambar struk."
+        }
+      ],
+      "expo-localization",
+      "expo-font"
+    ]
+  }
+}
