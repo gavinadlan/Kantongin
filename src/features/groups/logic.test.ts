@@ -89,6 +89,19 @@ describe('groupErrorMessage', () => {
     expect(groupErrorMessage(null, 'Gagal')).toBe('Gagal');
   });
 
+  it('error jaringan jadi pesan tanpa koneksi', () => {
+    const offline = 'Tidak ada koneksi. Periksa internet Anda lalu coba lagi.';
+    // Bentuk dari supabase-js saat fetch gagal: { message: 'TypeError: Failed to fetch', code: '' }.
+    expect(groupErrorMessage({ message: 'TypeError: Failed to fetch', code: '' }, 'Gagal')).toBe(offline);
+    expect(groupErrorMessage(new TypeError('Failed to fetch'))).toBe(offline);
+    expect(groupErrorMessage(new TypeError('Network request failed'))).toBe(offline);
+    expect(groupErrorMessage(new TypeError('Load failed'))).toBe(offline);
+    expect(groupErrorMessage({ message: 'AbortError: The operation was aborted.' })).toBe(offline);
+    expect(groupErrorMessage({ name: 'AbortError', message: 'signal is aborted without reason' })).toBe(offline);
+    // Bukan error jaringan: tetap seperti sebelumnya.
+    expect(groupErrorMessage(new Error('Isi judul pengeluaran.'))).toBe('Isi judul pengeluaran.');
+  });
+
   it('kode baru dari 0006 (create_shared_expense, record_settlement)', () => {
     expect(groupErrorMessage({ message: 'already_settled', code: 'P0001' })).toBe('Pelunasan ini sudah dicatat. Saldo dimuat ulang.');
     expect(groupErrorMessage({ message: 'not_involved', code: 'P0001' })).toBe(

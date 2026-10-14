@@ -237,14 +237,21 @@ const RPC_MESSAGES: Record<string, string> = {
   already_settled: 'Pelunasan ini sudah dicatat. Saldo dimuat ulang.',
 };
 
+export const OFFLINE_MESSAGE = 'Tidak ada koneksi. Periksa internet Anda lalu coba lagi.';
+
+// Pesan fetch gagal dari tiap mesin (supabase-js meneruskannya, mis. "TypeError: Failed to fetch"):
+// Chrome "Failed to fetch", React Native "Network request failed", Safari "Load failed", Firefox "NetworkError ...".
+const NETWORK_ERROR = /failed to fetch|network request failed|load failed|networkerror|aborterror/i;
+
 /**
- * Ubah error menjadi pesan untuk pengguna. Kode pendek dari fungsi SQL dipetakan;
- * error database lain (punya `code`) diganti `fallback` agar tidak menampilkan teks teknis;
- * error dari split.ts / validasi form sudah berbahasa Indonesia dan diteruskan apa adanya.
+ * Ubah error menjadi pesan untuk pengguna. Error jaringan (termasuk permintaan yang dibatalkan) jadi OFFLINE_MESSAGE;
+ * kode pendek dari fungsi SQL dipetakan; error database lain (punya `code`) diganti `fallback` agar tidak menampilkan
+ * teks teknis; error dari split.ts / validasi form sudah berbahasa Indonesia dan diteruskan apa adanya.
  */
 export function groupErrorMessage(error: unknown, fallback = 'Terjadi kesalahan. Periksa koneksi lalu coba lagi.'): string {
-  const e = error as { message?: string; code?: string } | null;
+  const e = error as { message?: string; code?: string; name?: string } | null;
   const msg = e?.message;
+  if (e?.name === 'AbortError' || (msg && NETWORK_ERROR.test(msg))) return OFFLINE_MESSAGE;
   if (!msg) return fallback;
   if (RPC_MESSAGES[msg]) return RPC_MESSAGES[msg];
   return e?.code ? fallback : msg;
