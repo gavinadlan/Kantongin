@@ -207,6 +207,44 @@ export function canCancelSettlement(
   return s.created_by === myUserId || ownerId === myUserId || involved;
 }
 
+/**
+ * Akun tujuan yang boleh dipilih untuk menautkan tamu (sama dengan claim_guest, 0007): pembuat grup boleh ke akun
+ * mana pun di grup; anggota biasa hanya ke akunnya sendiri ("Ini saya"). Mengembalikan id anggota (akun).
+ */
+export function claimTargets(
+  members: Array<{ id: string; user_id: string | null }>,
+  ownerId: string,
+  myUserId: string | undefined,
+): string[] {
+  if (!myUserId) return [];
+  const accounts = members.filter((m) => m.user_id !== null);
+  if (ownerId === myUserId) return accounts.map((m) => m.id);
+  return accounts.filter((m) => m.user_id === myUserId).map((m) => m.id);
+}
+
+/**
+ * Kalimat konfirmasi tautkan tamu: utang/piutang tamu saat ini (dari saran pelunasan, atau saldo bersih bila tidak ada
+ * saran), akun tujuannya, dan bahwa tindakan ini tidak bisa dibatalkan.
+ * Contoh: "fauzan (tamu) membayar Anda Rp60.000 akan pindah ke akun fauzan. Tindakan ini tidak bisa dibatalkan."
+ */
+export function claimGuestMessage(p: {
+  guestId: string;
+  targetName: string;
+  balances: Shares;
+  nameOf: (memberId: string) => string;
+}): string {
+  const guest = p.nameOf(p.guestId);
+  const transfers = (debtPlan(p.balances) ?? []).filter((t) => t.from === p.guestId || t.to === p.guestId);
+  const balance = p.balances[p.guestId] ?? 0;
+  const what =
+    transfers.length > 0
+      ? transfers.map((t) => `${p.nameOf(t.from)} membayar ${p.nameOf(t.to)} ${formatRupiah(t.amount)}`).join(', ')
+      : balance !== 0
+        ? `Saldo ${guest} (${balanceText(balance)})`
+        : `Semua catatan ${guest}`;
+  return `${what} akan pindah ke akun ${p.targetName}. Tindakan ini tidak bisa dibatalkan.`;
+}
+
 export function balanceText(amount: number): string {
   if (amount > 0) return `akan menerima ${formatRupiah(amount)}`;
   if (amount < 0) return `harus membayar ${formatRupiah(-amount)}`;
@@ -218,6 +256,7 @@ const RPC_MESSAGES: Record<string, string> = {
   invalid_name: 'Isi nama grup.',
   invalid_code: 'Kode tidak ditemukan. Periksa lagi kodenya.',
   not_member: 'Anda bukan anggota grup ini.',
+  not_allowed: 'Hanya pembuat grup atau pemilik akun tujuan yang bisa menautkan tamu.',
   invalid_title: 'Isi judul pengeluaran.',
   invalid_total: 'Jumlah harus lebih dari 0.',
   invalid_splits: 'Pilih minimal satu peserta.',

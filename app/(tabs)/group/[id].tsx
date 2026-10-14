@@ -110,7 +110,9 @@ function GroupDetail() {
                 {members.data && expenses.data && (
                   <ExpensesCard group={group} expenses={expenses.data} nameOf={nameOf} myMemberId={myMemberId} myUserId={myUserId} />
                 )}
-                {members.data && <MembersCard groupId={group.id} members={members.data} nameOf={nameOf} />}
+                {members.data && (
+                  <MembersCard group={group} members={members.data} balances={balances.data ?? {}} nameOf={nameOf} myUserId={myUserId} />
+                )}
                 <InviteCard group={group} />
               </>
             }

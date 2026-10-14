@@ -237,13 +237,16 @@ baris tamu (contoh nyata: grup "bill cafe" punya "fauzan (tamu)" dengan porsi Rp
   (`from <> to or deleted_at is not null`) agar pelunasan gabungan tetap tersimpan sebagai riwayat.
 - [x] Uji `supabase/tests/claim_guest.sql` (pola group_hardening): 19 skenario lulus di Postgres 14 lokal; 0007 dua kali tanpa error;
   `group_hardening.sql` tetap 40/40; skrip terbukti melaporkan GAGAL bila harapan diubah.
-- [ ] **[BERHENTI: pengguna]** Jalankan `0007_claim_guest.sql` di SQL Editor, lalu tempel dan jalankan `supabase/tests/claim_guest.sql`
+- [x] **[BERHENTI: pengguna]** Jalankan `0007_claim_guest.sql` di SQL Editor, lalu tempel dan jalankan `supabase/tests/claim_guest.sql`
   (harapan: "LULUS: semua 19 skenario tautkan tamu ...").
-- [ ] Klien (setelah 0007): `useClaimGuest` di `src/features/groups/api.ts` (invalidate grup), kode `not_allowed` di `RPC_MESSAGES`,
-  aturan siapa boleh menautkan (`canClaimGuest`) di `logic.ts` dengan unit test.
-- [ ] UI: di bagian Anggota, baris tamu punya "Tautkan ke akun" (pembuat grup memilih akun tujuan; anggota biasa "Ini saya"),
-  konfirmasi menyebut nama dan bahwa utang/porsi ikut pindah dan tidak bisa dibatalkan. Setelah bergabung lewat
-  `group/join/[code]`, bila grup punya tamu: "Apakah Anda salah satu dari ini?" dengan daftar tamu dan "Bukan saya / lewati".
+- [x] Klien: `useClaimGuest` di `src/features/groups/api.ts` (invalidate semua query grup, juga saat gagal); `not_allowed` di
+  `RPC_MESSAGES` (`invalid_member`, `not_member` sudah ada); `claimTargets` (akun yang boleh dipilih, sama dengan aturan 0007) dan
+  `claimGuestMessage` (kalimat konfirmasi) di `logic.ts`, dengan unit test. `useGroupMembers`/`useGroupBalances` kini menerima id kosong
+  (query nonaktif) untuk halaman gabung.
+- [x] UI: di bagian Anggota, baris tamu punya "Tautkan ke akun" (pembuat grup memilih akun dengan chip) atau "Ini saya" (anggota biasa,
+  ke akunnya sendiri). Konfirmasi menyebut utang/piutang tamu dalam rupiah dan akun tujuan, mis. "fauzan (tamu) membayar Anda Rp60.000
+  akan pindah ke akun fauzan. Tindakan ini tidak bisa dibatalkan." Setelah bergabung lewat `group/join/[code]`, bila grup punya tamu:
+  "Apakah Anda salah satu dari ini?" dengan daftar tamu, konfirmasi yang sama, dan "Bukan saya, lewati". Belum dicek visual dengan data.
 
 ## UI1. Identitas visual
 Hanya tampilan (tanpa mengubah logika, API, atau migrasi). Arah dan token: `docs/DESIGN.md`.

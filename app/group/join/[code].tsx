@@ -1,13 +1,18 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { BrandMark } from '@/components/BrandMark';
-import { Body, Button, H1, Input, Label, Screen } from '@/components/ui';
+import { Body, Button, H1, Input, Label, Screen, Tappable } from '@/components/ui';
 import { layout, spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { useJoinGroup } from '@/features/groups/api';
+import { useGroupBalances, useGroupMembers, useJoinGroup } from '@/features/groups/api';
+import { ClaimGuestPanel } from '@/features/groups/GroupCards';
+import { memberLabel } from '@/features/groups/logic';
 
-/** Tautan undangan: kantongin://group/join/<kode>. Langsung bergabung; bila gagal, sediakan input kode manual. */
+/**
+ * Tautan undangan: kantongin://group/join/<kode>. Langsung bergabung; bila gagal, sediakan input kode manual.
+ * Setelah bergabung, bila grup punya tamu, tanya sekali apakah pengguna salah satunya (tamu ganda, A10).
+ */
 export default function JoinByLink() {
   const t = useTheme();
   const router = useRouter();
@@ -17,12 +22,31 @@ export default function JoinByLink() {
   const [text, setText] = useState(code ?? '');
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(false);
+  // Grup yang baru diikuti; tamunya dimuat untuk pertanyaan "Apakah Anda salah satu dari ini?".
+  const [joinedId, setJoinedId] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const members = useGroupMembers(joinedId ?? undefined);
+  const balances = useGroupBalances(joinedId ?? undefined);
+  const myUserId = session?.user.id;
+  const memberList = members.data ?? [];
+  const guests = memberList.filter((m) => m.user_id === null);
+  const myMemberId = memberList.find((m) => m.user_id === myUserId)?.id;
+  const nameOf = (id: string) => {
+    const m = memberList.find((x) => x.id === id);
+    return m ? memberLabel(m, myUserId) : 'Anggota';
+  };
+  const openGroup = () => joinedId && router.replace(`/group/${joinedId}`);
+
+  // Tanpa tamu (atau gagal memuat anggota): langsung ke grup.
+  useEffect(() => {
+    if (!joinedId) return;
+    if (members.isError || (members.data && guests.length === 0)) router.replace(`/group/${joinedId}`);
+  }, [joinedId, members.data, members.isError, guests.length, router]);
 
   async function submit(value: string) {
     setError(null);
     try {
-      const groupId = await join.mutateAsync(value);
-      router.replace(`/group/${groupId}`);
+      setJoinedId(await join.mutateAsync(value));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal bergabung. Coba lagi.');
     }
@@ -49,6 +73,36 @@ export default function JoinByLink() {
         </View>
         <H1>Gabung grup</H1>
         {join.isPending && <Body muted>Bergabung ke grup...</Body>}
+        {joinedId && guests.length > 0 && myMemberId && (
+          <View style={{ gap: spacing.md }}>
+            <Body>Apakah Anda salah satu dari ini? Utang dan porsinya akan pindah ke akun Anda.</Body>
+            {guests.map((g) =>
+              claiming === g.id ? (
+                <ClaimGuestPanel
+                  key={g.id}
+                  groupId={joinedId}
+                  guestId={g.id}
+                  targets={[myMemberId]}
+                  balances={balances.data ?? {}}
+                  nameOf={nameOf}
+                  onDone={openGroup}
+                  onCancel={() => setClaiming(null)}
+                />
+              ) : (
+                <Tappable
+                  key={g.id}
+                  accessibilityLabel={`Saya ${nameOf(g.id)}`}
+                  onPress={() => setClaiming(g.id)}
+                  style={{ paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: t.border }}
+                >
+                  <Body style={{ fontWeight: '600' }}>{nameOf(g.id)}</Body>
+                </Tappable>
+              ),
+            )}
+            <Button variant="ghost" title="Bukan saya, lewati" onPress={openGroup} />
+          </View>
+        )}
+        {joinedId && members.isLoading && <Body muted>Memuat anggota grup...</Body>}
         {error && (
           <View style={{ gap: spacing.md }}>
             <Body style={{ color: t.expense }}>{error}</Body>

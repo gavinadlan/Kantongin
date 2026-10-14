@@ -6,6 +6,8 @@ import {
   canCancelSettlement,
   canDeleteExpense,
   canMarkSettled,
+  claimGuestMessage,
+  claimTargets,
   computeSplit,
   debtPlan,
   groupErrorMessage,
@@ -108,6 +110,13 @@ describe('groupErrorMessage', () => {
       'Hanya yang membayar atau yang menerima yang bisa menandai lunas.',
     );
     expect(groupErrorMessage({ message: 'invalid_amount', code: 'P0001' })).toBe('Jumlah harus angka bulat rupiah dan tidak boleh minus.');
+    expect(groupErrorMessage({ message: 'not_allowed', code: 'P0001' })).toBe(
+      'Hanya pembuat grup atau pemilik akun tujuan yang bisa menautkan tamu.',
+    );
+    expect(groupErrorMessage({ message: 'invalid_member', code: 'P0001' })).toBe(
+      'Ada peserta yang bukan anggota grup ini. Muat ulang lalu coba lagi.',
+    );
+    expect(groupErrorMessage({ message: 'not_member', code: 'P0001' })).toBe('Anda bukan anggota grup ini.');
     expect(groupErrorMessage({ message: 'duplicate_member', code: 'P0001' })).toBe(
       'Ada peserta yang tercatat dua kali. Muat ulang lalu coba lagi.',
     );
@@ -197,6 +206,42 @@ describe('canMarkSettled', () => {
 
   it('transfer antar-tamu boleh ditandai anggota mana pun', () => {
     expect(canMarkSettled({ from: 'g1', to: 'g2', amount: 1 }, 'c', guests)).toBe(true);
+  });
+});
+
+describe('claimTargets', () => {
+  const members = [
+    { id: 'mO', user_id: 'uO' },
+    { id: 'mB', user_id: 'uB' },
+    { id: 'gF', user_id: null },
+  ];
+  it('pembuat grup boleh memilih akun mana pun, bukan tamu', () => {
+    expect(claimTargets(members, 'uO', 'uO')).toEqual(['mO', 'mB']);
+  });
+  it('anggota biasa hanya akunnya sendiri; belum masuk tidak ada', () => {
+    expect(claimTargets(members, 'uO', 'uB')).toEqual(['mB']);
+    expect(claimTargets(members, 'uO', 'uX')).toEqual([]);
+    expect(claimTargets(members, 'uO', undefined)).toEqual([]);
+  });
+});
+
+describe('claimGuestMessage', () => {
+  const names: Record<string, string> = { mA: 'Anda', gF: 'fauzan (tamu)', mF: 'fauzan', gZ: 'Zaki (tamu)' };
+  const nameOf = (id: string) => names[id] ?? 'Anggota';
+  it('menyebut utang tamu dalam rupiah, akun tujuan, dan tidak bisa dibatalkan', () => {
+    expect(claimGuestMessage({ guestId: 'gF', targetName: 'fauzan', balances: { mA: 60000, gF: -60000, mF: 0 }, nameOf })).toBe(
+      'fauzan (tamu) membayar Anda Rp60.000 akan pindah ke akun fauzan. Tindakan ini tidak bisa dibatalkan.',
+    );
+  });
+  it('tamu tanpa utang', () => {
+    expect(claimGuestMessage({ guestId: 'gZ', targetName: 'Anda', balances: { mA: 0, gZ: 0 }, nameOf })).toBe(
+      'Semua catatan Zaki (tamu) akan pindah ke akun Anda. Tindakan ini tidak bisa dibatalkan.',
+    );
+  });
+  it('saldo tidak seimbang: pakai saldo bersih', () => {
+    expect(claimGuestMessage({ guestId: 'gF', targetName: 'fauzan', balances: { gF: -5000 }, nameOf })).toBe(
+      'Saldo fauzan (tamu) (harus membayar Rp5.000) akan pindah ke akun fauzan. Tindakan ini tidak bisa dibatalkan.',
+    );
   });
 });
 

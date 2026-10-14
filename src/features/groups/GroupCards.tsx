@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import { ReactNode, useState } from 'react';
 import { Share, View } from 'react-native';
-import { Body, Button, ConfirmButtons, HeroCard, Input, Money, Row, Section, Tappable } from '@/components/ui';
+import { Body, Button, Chip, ConfirmButtons, HeroCard, Input, Label, Money, Row, Section, Tappable } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { formatDateShort } from '@/lib/date';
 import { formatRupiah } from '@/lib/money';
@@ -11,13 +11,22 @@ import type { Group } from '@/types/database';
 import {
   useAddGuest,
   useCancelSettlement,
+  useClaimGuest,
   useCreateSettlement,
   useDeleteSharedExpense,
   type GroupMemberRecord,
   type SettlementRecord,
   type SharedExpenseRecord,
 } from './api';
-import { balanceText, canCancelSettlement, canDeleteExpense, canMarkSettled, debtPlan } from './logic';
+import {
+  balanceText,
+  canCancelSettlement,
+  canDeleteExpense,
+  canMarkSettled,
+  claimGuestMessage,
+  claimTargets,
+  debtPlan,
+} from './logic';
 import type { Shares, Transfer } from './split';
 
 type NameOf = (memberId: string) => string;
@@ -292,16 +301,96 @@ export function ExpensesCard({
   );
 }
 
-export function MembersCard({ groupId, members, nameOf }: { groupId: string; members: GroupMemberRecord[]; nameOf: NameOf }) {
+/**
+ * Konfirmasi tautkan tamu ke akun. `targets` = akun yang boleh dipilih (claimTargets): satu untuk "Ini saya",
+ * beberapa untuk pembuat grup (pilih dengan chip). Kalimatnya menyebut utang/piutang tamu dalam rupiah dan akun tujuan.
+ */
+export function ClaimGuestPanel({
+  groupId,
+  guestId,
+  targets,
+  balances,
+  nameOf,
+  onDone,
+  onCancel,
+}: {
+  groupId: string;
+  guestId: string;
+  targets: string[];
+  balances: Shares;
+  nameOf: NameOf;
+  onDone?: () => void;
+  onCancel: () => void;
+}) {
+  const t = useTheme();
+  const claim = useClaimGuest();
+  const [target, setTarget] = useState<string | null>(targets.length === 1 ? targets[0] : null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    if (!target) return;
+    setError(null);
+    try {
+      await claim.mutateAsync({ groupId, guestId, targetId: target });
+      onDone?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal menautkan tamu. Coba lagi.');
+    }
+  }
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {targets.length > 1 && (
+        <View>
+          <Label>Tautkan {nameOf(guestId)} ke akun</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {targets.map((id) => (
+              <Chip key={id} label={nameOf(id)} selected={target === id} onPress={() => setTarget(id)} />
+            ))}
+          </View>
+        </View>
+      )}
+      {target ? (
+        <>
+          <Body>{claimGuestMessage({ guestId, targetName: nameOf(target), balances, nameOf })}</Body>
+          {error && <Body style={{ color: t.expense }}>{error}</Body>}
+          <ConfirmButtons title="Ya, tautkan" onConfirm={confirm} onCancel={onCancel} loading={claim.isPending} />
+        </>
+      ) : (
+        <View style={{ marginLeft: -spacing.md }}>
+          <Button variant="text" title="Batal" onPress={onCancel} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function MembersCard({
+  group,
+  members,
+  balances,
+  nameOf,
+  myUserId,
+}: {
+  group: Group;
+  members: GroupMemberRecord[];
+  balances: Shares;
+  nameOf: NameOf;
+  myUserId?: string;
+}) {
   const t = useTheme();
   const addGuest = useAddGuest();
   const [guest, setGuest] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Tamu yang sedang ditautkan (satu panel terbuka).
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const targets = claimTargets(members, group.owner_id, myUserId);
+  const isOwner = group.owner_id === myUserId;
 
   async function add() {
     setError(null);
     try {
-      await addGuest.mutateAsync({ groupId, name: guest });
+      await addGuest.mutateAsync({ groupId: group.id, name: guest });
       setGuest('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal menambah tamu. Coba lagi.');
@@ -311,10 +400,29 @@ export function MembersCard({ groupId, members, nameOf }: { groupId: string; mem
   return (
     <Section title={`${members.length} anggota`}>
       {members.map((m) => (
-        <Row key={m.id} label={nameOf(m.id)} hint={m.role === 'owner' ? 'Pembuat grup' : undefined} />
+        <View key={m.id} style={{ gap: spacing.xs }}>
+          <Row label={nameOf(m.id)} hint={m.role === 'owner' ? 'Pembuat grup' : undefined} />
+          {m.user_id === null &&
+            targets.length > 0 &&
+            (claiming === m.id ? (
+              <ClaimGuestPanel
+                groupId={group.id}
+                guestId={m.id}
+                targets={targets}
+                balances={balances}
+                nameOf={nameOf}
+                onDone={() => setClaiming(null)}
+                onCancel={() => setClaiming(null)}
+              />
+            ) : (
+              <View style={{ alignSelf: 'flex-start', marginLeft: -spacing.md }}>
+                <Button variant="text" title={isOwner ? 'Tautkan ke akun' : 'Ini saya'} onPress={() => setClaiming(m.id)} />
+              </View>
+            ))}
+        </View>
       ))}
       <Body muted style={{ marginTop: spacing.sm }}>
-        Teman yang tidak punya akun bisa ditambahkan sebagai tamu.
+        Teman yang tidak punya akun bisa ditambahkan sebagai tamu. Setelah ia bergabung, tautkan tamunya ke akunnya.
       </Body>
       <Input value={guest} onChangeText={setGuest} placeholder="Nama tamu" autoCapitalize="words" onSubmitEditing={add} />
       {error && <Body style={{ color: t.expense }}>{error}</Body>}

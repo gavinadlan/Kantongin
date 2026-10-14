@@ -40,9 +40,10 @@ export function useGroups() {
 /** `name`: nama tamu atau nama akun dari rpc group_member_names (RLS profiles hanya profil sendiri). */
 export type GroupMemberRecord = GroupMember & { name: string | null };
 
-export function useGroupMembers(groupId: string) {
+export function useGroupMembers(groupId: string | undefined) {
   return useQuery({
-    queryKey: groupKey(groupId, 'members'),
+    enabled: !!groupId,
+    queryKey: groupKey(groupId ?? '', 'members'),
     queryFn: async (): Promise<GroupMemberRecord[]> => {
       const [members, names] = await Promise.all([
         supabase.from('group_members').select('*').eq('group_id', groupId).order('joined_at'),
@@ -159,9 +160,10 @@ export function useDeleteSharedExpense() {
 }
 
 /** Saldo bersih tiap anggota (memberId -> rupiah; positif = akan menerima). */
-export function useGroupBalances(groupId: string) {
+export function useGroupBalances(groupId: string | undefined) {
   return useQuery({
-    queryKey: groupKey(groupId, 'balances'),
+    enabled: !!groupId,
+    queryKey: groupKey(groupId ?? '', 'balances'),
     queryFn: async (): Promise<Shares> => {
       const { data, error } = await supabase
         .from('group_member_balances')
@@ -233,6 +235,26 @@ export function useCancelSettlement() {
       if (!data?.length) throw new Error(NO_ROWS);
     },
     onSuccess: (_d, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+  });
+}
+
+/**
+ * Tautkan tamu ke akun (rpc claim_guest, 0007): pengeluaran, porsi, dan pelunasan tamu pindah ke akun tujuan,
+ * lalu baris tamu dihapus. Tidak bisa dibatalkan.
+ */
+export function useClaimGuest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { groupId: string; guestId: string; targetId: string }) => {
+      const { error } = await supabase.rpc('claim_guest', {
+        p_group_id: input.groupId,
+        p_guest_member: input.guestId,
+        p_target_member: input.targetId,
+      });
+      if (error) fail(error, 'Gagal menautkan tamu. Periksa koneksi lalu coba lagi.');
+    },
+    // Anggota, saldo, pengeluaran, dan pelunasan semuanya berubah; muat ulang juga bila gagal (data mungkin usang).
+    onSettled: (_d, _e, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
   });
 }
 
