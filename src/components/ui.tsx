@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -67,24 +67,98 @@ export function Tappable({
 }
 
 /**
- * Kolom isi. compact: penuh; medium: 600 px di tengah; expanded: rata kiri di samping sidebar (agar logo dan isi
- * tidak terpisah jauh), 600 px, atau 1040 px untuk layar dua kolom (`wide`).
+ * true di dalam (tabs) saat sidebar tampil (expanded). Disetel app/(tabs)/_layout.tsx.
+ * Layar di luar shell (form, login, gabung grup) tidak punya sidebar, jadi isinya ditaruh di tengah.
  */
-export function Screen({ children, style, wide }: { children: ReactNode; style?: StyleProp<ViewStyle>; wide?: boolean }) {
+export const ShellContext = createContext(false);
+
+/**
+ * Kolom isi.
+ * - compact: penuh.
+ * - di dalam shell + expanded: rata kiri di samping sidebar (600, atau 1040 bila `wide`).
+ * - lainnya (medium, atau di luar shell): di tengah; 600 di dalam shell, 560 di luar shell, 1040 bila `wide`,
+ *   atau `maxWidth` bila diberikan (mis. login 440).
+ */
+export function Screen({
+  children,
+  style,
+  wide,
+  maxWidth: maxOverride,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  wide?: boolean;
+  maxWidth?: number;
+}) {
   const t = useTheme();
   const bp = useBreakpoint();
-  const expanded = bp === 'expanded';
-  const maxWidth = bp === 'compact' ? undefined : expanded && wide ? layout.wideMax : layout.columnMax;
+  const inShell = useContext(ShellContext);
+  const besideSidebar = inShell && bp === 'expanded';
+  const columnMax = maxOverride ?? (inShell ? layout.columnMax : layout.formMax);
+  const maxWidth = bp === 'compact' ? undefined : wide && bp === 'expanded' ? layout.wideMax : columnMax;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View
         style={[
-          { flex: 1, width: '100%', maxWidth, alignSelf: expanded ? 'flex-start' : 'center', marginLeft: expanded ? spacing.xl : 0 },
+          {
+            flex: 1,
+            width: '100%',
+            maxWidth,
+            alignSelf: besideSidebar ? 'flex-start' : 'center',
+            marginLeft: besideSidebar ? spacing.xl : 0,
+          },
           style,
         ]}
       >
         {children}
       </View>
+    </View>
+  );
+}
+
+/** Di web: jalankan `handler` saat Escape ditekan (mis. menutup form atau membatalkan pengedit). */
+export function useEscapeKey(handler: (() => void) | null) {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !handler) return;
+    const target = globalThis as unknown as {
+      addEventListener: (type: string, fn: (e: { key: string }) => void) => void;
+      removeEventListener: (type: string, fn: (e: { key: string }) => void) => void;
+    };
+    const onKey = (e: { key: string }) => {
+      if (e.key === 'Escape') handler();
+    };
+    target.addEventListener('keydown', onKey);
+    return () => target.removeEventListener('keydown', onKey);
+  }, [handler]);
+}
+
+/** Isian berpasangan: sebaris di lebar >= 640, bertumpuk di compact. Tiap anak dapat lebar sama. */
+export function FieldRow({ children }: { children: ReactNode }) {
+  const bp = useBreakpoint();
+  if (bp === 'compact') return <View style={{ gap: spacing.lg }}>{children}</View>;
+  const items = Array.isArray(children) ? children : [children];
+  return (
+    <View style={{ flexDirection: 'row', gap: spacing.md }}>
+      {items.map((child, i) => (
+        <View key={i} style={{ flex: 1, minWidth: 0 }}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Rangka sederhana saat memuat (tanpa animasi): beberapa garis abu-abu. */
+export function Placeholder({ rows = 3 }: { rows?: number }) {
+  const t = useTheme();
+  return (
+    <View accessibilityLabel="Memuat" style={{ gap: spacing.lg }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={{ gap: spacing.sm }}>
+          <View style={{ height: 14, width: '45%', borderRadius: radius.sm, backgroundColor: t.chip }} />
+          <View style={{ height: 4, width: '100%', borderRadius: radius.pill, backgroundColor: t.chip }} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -283,6 +357,7 @@ export function Button({
   loading,
   disabled,
   variant = 'primary',
+  danger,
 }: {
   title: string;
   onPress: () => void;
@@ -290,6 +365,8 @@ export function Button({
   disabled?: boolean;
   /** ghost: bergaris tepi; text: tanpa garis tepi (aksi sekunder di samping tombol utama). */
   variant?: 'primary' | 'ghost' | 'text';
+  /** Teks merah untuk aksi yang menghapus (mis. "Hapus budget"). */
+  danger?: boolean;
 }) {
   const t = useTheme();
   const press = usePressStyle();
@@ -319,7 +396,9 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={primary ? t.primaryText : t.text} />
       ) : (
-        <Text style={[{ color: primary ? t.primaryText : t.text, fontSize: 16, lineHeight: 22 }, font('semibold')]}>{title}</Text>
+        <Text style={[{ color: primary ? t.primaryText : danger ? t.expense : t.text, fontSize: 16, lineHeight: 22 }, font('semibold')]}>
+          {title}
+        </Text>
       )}
     </Pressable>
   );

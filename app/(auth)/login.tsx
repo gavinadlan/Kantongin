@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { BrandMark } from '@/components/BrandMark';
 import { Body, Button, H1, Input, Label, Screen } from '@/components/ui';
-import { spacing, useTheme } from '@/constants/theme';
+import { layout, spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { safeNext } from '@/features/auth/redirect';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -31,7 +31,7 @@ export default function Login() {
   }
 
   return (
-    <Screen>
+    <Screen maxWidth={layout.authMax}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
           <View style={{ gap: spacing.lg, marginBottom: spacing.xl }}>

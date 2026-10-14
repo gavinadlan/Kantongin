@@ -54,6 +54,21 @@ Breakpoint (`useBreakpoint` di `src/constants/theme.ts`, dari lebar jendela):
 | medium | 640–1023 | tab bawah | satu kolom di tengah, maks. 600; logo kecil di kolom isi |
 | expanded | >= 1024 | sidebar kiri 232 (logo, lalu menu ikon + label) | rata kiri di samping sidebar; layar dua kolom maks. 1040 (kiri hero 400, lengket saat digulir di web; kanan sisanya), layar lain maks. 600 |
 
+**Dalam shell vs di luar shell.** Shell = navigasi aplikasi (`app/(tabs)`): tab bawah di compact/medium, sidebar di expanded.
+Layar detail yang tetap butuh navigasi (Budget `/budget`, detail grup `/group/<id>`) tinggal di dalam `(tabs)` sebagai layar
+tersembunyi (`href: null`): sidebar tetap tampil di expanded (menu induk ditandai aktif), tab bawah di compact, tombol kembali di
+header compact/medium. Form (Catat transaksi, Pengeluaran bersama), login, dan gabung grup ada di luar shell.
+`ShellContext` (disetel `app/(tabs)/_layout.tsx`, true hanya saat sidebar tampil) menentukan `Screen`:
+
+| Posisi | compact | medium | expanded |
+| --- | --- | --- | --- |
+| Dalam shell | penuh | 600 di tengah | rata kiri di samping sidebar; 600, atau 1040 bila `wide` |
+| Di luar shell: form | penuh | 560 di tengah | 560 di tengah, jarak atas 48 |
+| Di luar shell: login, gabung grup | penuh | 440 di tengah | 440 di tengah, logo di atas |
+
+Form di web: header modal disembunyikan; judul (H1) dan tombol Tutup di isi; Escape menutup; Enter di isian satu baris menyimpan.
+Di lebar >= 640 pasangan isian sebaris (`FieldRow`: Toko + Catatan; Pajak + Service + Diskon); chip tetap membungkus.
+
 Satu kartu hero per layar berbentuk balon chat (radius 24 + ekor kecil di kiri bawah, seperti logo); ini satu-satunya
 elemen dekoratif. Sisanya bagian datar dipisah garis tipis dan jarak 24. Teks hero dan teks bagian di bawahnya memakai inset
 kiri yang sama (20), jadi tepi kirinya sejajar; garis pemisah tetap selebar kolom. Kartu biasa radius 16, tombol dan input 12,
@@ -121,7 +136,28 @@ expanded (1280, 2000):
   232 px      kolom kiri 400            kolom kanan (total isi maks. 1040)
 ```
 
-Detail grup expanded: kiri hero saldo Anda + Tambah pengeluaran; kanan saran pelunasan, saldo anggota, riwayat pelunasan,
+Budget (`/budget`), expanded (compact/medium: satu kolom, hero dulu):
+
+```
++-----------+---------------------------------------------------------------+
+| kantongin |   Budget Oktober 2026                                         |
+|           |  +------------------+     Sudah diatur                        |
+| | Beranda |  | Total budget ... |     Makan                    Rp450.000  |
+|   ...     |  | Rp3.300.000      |     ==== (4 px, Tinta/kuning/merah)      |
+|           |  | ======o----      |     Sisa Rp50.000         dari Rp500.000 |
+|           |  | Sisa Rp1.250.000 |     [ 500.000        ] [ Simpan ]  <- pengedit
+|           |  | Terpakai Rp…     |     Batal   Hapus budget (merah)         |
+|           |  | [Salin budget …] |     ---------------------------------    |
+|           |  +--\---------------+     Belum diatur                        |
+|           |  Peringatan 80% … (13)    Transportasi                  Atur  |
++-----------+---------------------------------------------------------------+
+```
+
+Satu pengedit terbuka sekali, di bawah baris terpilih (seluruh baris bisa ditekan). Lebar >= 640: isian dan Simpan sebaris;
+compact: bertumpuk. Enter menyimpan, Escape membatalkan, "Hapus budget" minta konfirmasi di halaman. Saat memuat: rangka garis
+abu-abu tanpa animasi.
+
+Detail grup expanded: nama grup (H1) di isi; kiri hero saldo Anda + Tambah pengeluaran; kanan saran pelunasan, saldo anggota, riwayat pelunasan,
 pengeluaran, anggota, undang teman. Daftar grup expanded: kiri judul, penjelasan, Buat grup / Gabung; kanan daftar grup.
 
 ## Prinsip

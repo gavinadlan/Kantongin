@@ -1,8 +1,9 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
-import { Body, Button, Card, Input, Label, Screen } from '@/components/ui';
-import { spacing, useTheme } from '@/constants/theme';
+import { ScrollView, View } from 'react-native';
+import { BrandMark } from '@/components/BrandMark';
+import { Body, Button, H1, Input, Label, Screen } from '@/components/ui';
+import { layout, spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useJoinGroup } from '@/features/groups/api';
 
@@ -37,18 +38,28 @@ export default function JoinByLink() {
   if (!session) return <Redirect href={{ pathname: '/login', params: { next: `/group/join/${encodeURIComponent(code ?? '')}` } }} />;
 
   return (
-    <Screen style={{ padding: spacing.lg }}>
-      <Card style={{ gap: spacing.sm }}>
+    <Screen maxWidth={layout.authMax}>
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.lg }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Ruang kosong logo sudah di BrandMark; tepi kiri logo disejajarkan dengan teks. */}
+        <View style={{ marginLeft: -spacing.sm }}>
+          <BrandMark size={160} />
+        </View>
+        <H1>Gabung grup</H1>
         {join.isPending && <Body muted>Bergabung ke grup...</Body>}
         {error && (
-          <View style={{ gap: spacing.sm }}>
+          <View style={{ gap: spacing.md }}>
             <Body style={{ color: t.expense }}>{error}</Body>
-            <Label>Kode undangan</Label>
-            <Input value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => submit(text)} />
+            <View>
+              <Label>Kode undangan</Label>
+              <Input value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => submit(text)} />
+            </View>
             <Button title="Gabung" onPress={() => submit(text)} loading={join.isPending} disabled={!text.trim()} />
           </View>
         )}
-      </Card>
+      </ScrollView>
     </Screen>
   );
 }

@@ -23,7 +23,7 @@ CI=1 npx expo export --platform web --output-dir /tmp/kantongin-web   # cek bund
 
 ## Peta kode
 ```
-app/                     layar (Expo Router): (auth)/login, (tabs)/*, transaction/new, budget/index
+app/                     layar (Expo Router): (auth)/login, (tabs)/* (termasuk budget, group/[id]), transaction/new, group/*
 src/components/ui.tsx    komponen UI dasar (Screen, Card, Button, Input, Chip, ProgressBar, ...)
 src/constants/theme.ts   warna terang/gelap, useTheme()
 src/features/<domain>/   logika per domain: auth, wallets, transactions, budgets, groups (split.ts)

@@ -9,9 +9,12 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { font, setFontsLoaded, useTheme } from '@/constants/theme';
+
+const web = Platform.OS === 'web';
 
 export default function RootLayout() {
   const [client] = useState(
@@ -45,11 +48,11 @@ export default function RootLayout() {
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
-            <Stack.Screen name="transaction/new" options={{ presentation: 'modal', title: 'Catat transaksi' }} />
-            <Stack.Screen name="budget/index" options={{ title: 'Budget' }} />
-            <Stack.Screen name="group/[id]" options={{ title: 'Grup' }} />
-            <Stack.Screen name="group/new-expense" options={{ presentation: 'modal', title: 'Pengeluaran bersama' }} />
-            <Stack.Screen name="group/join/[code]" options={{ title: 'Gabung grup' }} />
+            {/* Form: di web judul dan tombol Tutup ada di isi (FormScreen), jadi header modal disembunyikan. */}
+            <Stack.Screen name="transaction/new" options={{ presentation: 'modal', title: 'Catat transaksi', headerShown: !web }} />
+            <Stack.Screen name="group/new-expense" options={{ presentation: 'modal', title: 'Pengeluaran bersama', headerShown: !web }} />
+            {/* Logo dan judul "Gabung grup" ada di isi. */}
+            <Stack.Screen name="group/join/[code]" options={{ title: 'Gabung grup', headerShown: false }} />
           </Stack>
         </AuthProvider>
       </QueryClientProvider>

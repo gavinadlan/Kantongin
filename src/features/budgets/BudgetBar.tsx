@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { Body, ProgressBar } from '@/components/ui';
+import { Body, Money, ProgressBar } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
 import { formatRupiah } from '@/lib/money';
 import { BudgetLevel, statusText } from './logic';
@@ -20,20 +20,23 @@ export function levelColor(level: BudgetLevel, t: ReturnType<typeof useTheme>): 
   return t.text;
 }
 
-/** Satu baris budget: nama, terpakai/budget, bar progres, dan kalimat status. */
+/** Satu baris budget: nama dan jumlah terpakai, bar tipis 4 px, lalu status dan batas budget (13 px). */
 export function BudgetBar(props: Props) {
   const t = useTheme();
   const color = levelColor(props.level, t);
   return (
     <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
         <Body style={{ fontWeight: '600', flexShrink: 1 }}>{props.name}</Body>
-        <Body muted style={{ fontSize: 13 }}>
-          {formatRupiah(props.spent)} dari {formatRupiah(props.budget)}
-        </Body>
+        <Money value={props.spent} />
       </View>
       <ProgressBar ratio={props.ratio} color={color} height={4} />
-      <Body style={{ fontSize: 13, color: props.level === 'ok' ? t.muted : color }}>{statusText(props)}</Body>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <Body style={{ fontSize: 13, color: props.level === 'ok' ? t.muted : color }}>{statusText(props)}</Body>
+        <Body muted style={{ fontSize: 13 }}>
+          dari {formatRupiah(props.budget)}
+        </Body>
+      </View>
     </View>
   );
 }

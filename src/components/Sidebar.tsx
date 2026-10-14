@@ -5,6 +5,9 @@ import { BrandMark } from '@/components/BrandMark';
 import { Tappable } from '@/components/ui';
 import { font, layout, radius, spacing, useTheme } from '@/constants/theme';
 
+/** Layar detail tersembunyi -> menu yang ditandai aktif. */
+const PARENT: Record<string, string> = { budget: 'index', 'group/[id]': 'groups' };
+
 /**
  * Navigasi kiri untuk layar lebar (expanded): logo di atas, lalu menu vertikal.
  * Menu aktif: teks Tinta tebal + penanda tosca tipis di sisi kiri (bukan blok warna).
@@ -28,14 +31,17 @@ export function Sidebar({ state, descriptors, navigation }: BottomTabBarProps) {
       <View style={{ marginBottom: spacing.xl }}>
         <BrandMark size={132} />
       </View>
-      {state.routes.map((route, index) => {
+      {state.routes.map((route) => {
         const { options } = descriptors[route.key];
-        const focused = state.index === index;
+        // Layar tersembunyi (href: null) tidak tampil di menu; menu induknya yang aktif.
+        if (StyleSheet.flatten(options.tabBarItemStyle)?.display === 'none') return null;
+        const current = state.routes[state.index].name;
+        const focused = (PARENT[current] ?? current) === route.name;
         const label = options.title ?? route.name;
         const color = focused ? t.text : t.muted;
         const onPress = () => {
           const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+          if (current !== route.name && !event.defaultPrevented) navigation.navigate(route.name, route.params);
         };
         return (
           <Tappable

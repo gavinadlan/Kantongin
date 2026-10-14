@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { Body, Button, Chip, Input, Label, Screen } from '@/components/ui';
+import { View } from 'react-native';
+import { FormScreen } from '@/components/FormScreen';
+import { Body, Button, Chip, FieldRow, Input, Label } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { useBudgets } from '@/features/budgets/api';
 import { expenseByCategory, previewSpend } from '@/features/budgets/logic';
@@ -71,65 +72,68 @@ export default function NewTransaction() {
     }
   }
 
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // Enter di isian satu baris = Simpan (sekali saja selama masih menyimpan).
+  const submit = () => {
+    if (!add.isPending) save();
+  };
+
   return (
-    <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
-          <View style={{ flexDirection: 'row' }}>
-            <Chip label="Pengeluaran" selected={type === 'expense'} onPress={() => setType('expense')} />
-            <Chip label="Pemasukan" selected={type === 'income'} onPress={() => setType('income')} />
-          </View>
+    <FormScreen title="Catat transaksi" onClose={close}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <Chip label="Pengeluaran" selected={type === 'expense'} onPress={() => setType('expense')} />
+        <Chip label="Pemasukan" selected={type === 'income'} onPress={() => setType('income')} />
+      </View>
 
-          <View>
-            <Label>Jumlah (Rp)</Label>
-            <Input
-              value={formatAmountInput(amount)}
-              onChangeText={setAmountText}
-              placeholder="0"
-              keyboardType="number-pad"
-              style={{ fontSize: 28, fontWeight: '700' }}
-              autoFocus
-            />
-          </View>
+      <View>
+        <Label>Jumlah (Rp)</Label>
+        <Input
+          value={formatAmountInput(amount)}
+          onChangeText={setAmountText}
+          placeholder="0"
+          keyboardType="number-pad"
+          style={{ fontSize: 28, fontWeight: '700' }}
+          autoFocus
+          onSubmitEditing={submit}
+        />
+      </View>
 
-          <View>
-            <Label>Dompet</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {(wallets.data ?? []).map((w) => (
-                <Chip key={w.id} label={w.name} selected={walletId === w.id} onPress={() => setWalletId(w.id)} />
-              ))}
-            </View>
-          </View>
+      <View>
+        <Label>Dompet</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {(wallets.data ?? []).map((w) => (
+            <Chip key={w.id} label={w.name} selected={walletId === w.id} onPress={() => setWalletId(w.id)} />
+          ))}
+        </View>
+      </View>
 
-          <View>
-            <Label>Kategori</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {visibleCategories.map((c) => (
-                <Chip key={c.id} label={c.name} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
-              ))}
-            </View>
-          </View>
+      <View>
+        <Label>Kategori</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {visibleCategories.map((c) => (
+            <Chip key={c.id} label={c.name} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
+          ))}
+        </View>
+      </View>
 
-          {budgetHint && (
-            <Body style={{ color: budgetHint.level === 'over' ? t.expense : budgetHint.level === 'warning' ? t.warn : t.muted }}>
-              {budgetHint.level === 'ok' ? '' : budgetHint.level === 'over' ? '⚠️ ' : '⚠ '}
-              {budgetHint.message}
-            </Body>
-          )}
+      {budgetHint && budgetHint.level !== 'ok' && (
+        <Body style={{ color: budgetHint.level === 'over' ? t.expense : t.warn }}>{budgetHint.message}</Body>
+      )}
+      {budgetHint && budgetHint.level === 'ok' && <Body muted>{budgetHint.message}</Body>}
 
-          <View>
-            <Label>Toko / penerima (opsional)</Label>
-            <Input value={merchant} onChangeText={setMerchant} placeholder="Mis. Indomaret" />
-          </View>
-          <View>
-            <Label>Catatan (opsional)</Label>
-            <Input value={note} onChangeText={setNote} placeholder="Mis. belanja mingguan" />
-          </View>
+      <FieldRow>
+        <View>
+          <Label>Toko atau penerima (opsional)</Label>
+          <Input value={merchant} onChangeText={setMerchant} placeholder="Mis. Indomaret" onSubmitEditing={submit} />
+        </View>
+        <View>
+          <Label>Catatan (opsional)</Label>
+          <Input value={note} onChangeText={setNote} placeholder="Mis. belanja mingguan" onSubmitEditing={submit} />
+        </View>
+      </FieldRow>
 
-          {error && <Body style={{ color: t.expense }}>{error}</Body>}
-          <Button title="Simpan" onPress={save} loading={add.isPending} disabled={amount <= 0} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+      {error && <Body style={{ color: t.expense }}>{error}</Body>}
+      <Button title="Simpan" onPress={save} loading={add.isPending} disabled={amount <= 0} />
+    </FormScreen>
   );
 }

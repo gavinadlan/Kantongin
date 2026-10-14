@@ -1,6 +1,6 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Tabs, useLocalSearchParams, useRouter } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Body, Button, Columns, Screen } from '@/components/ui';
+import { Body, Button, Columns, H1, Screen } from '@/components/ui';
 import { spacing, useBreakpoint, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -76,7 +76,7 @@ function GroupDetail() {
 
   return (
     <Screen wide>
-      <Stack.Screen options={{ title: group.name }} />
+      <Tabs.Screen options={{ title: group.name }} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={{
@@ -87,6 +87,8 @@ function GroupDetail() {
           }}
           keyboardShouldPersistTaps="handled"
         >
+          {/* Di layar lebar header disembunyikan (navigasi di sidebar), jadi nama grup tampil di isi. */}
+          {bp === 'expanded' && <H1 style={{ paddingLeft: spacing.inset }}>{group.name}</H1>}
           {errorBox}
           {loading && <Body muted>Memuat...</Body>}
           <Columns

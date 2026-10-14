@@ -49,7 +49,8 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, inset: 20, xl: 24, xxl: 3
 // Breakpoint (lebar jendela): compact < 640 satu kolom penuh; medium 640-1023 satu kolom di tengah;
 // expanded >= 1024 sidebar kiri + isi dua kolom. Lihat docs/DESIGN.md.
 export const breakpoints = { medium: 640, expanded: 1024 };
-export const layout = { columnMax: 600, wideMax: 1040, sidebar: 232, heroColumn: 400 };
+/** columnMax: layar di dalam shell; formMax: form di luar shell; authMax: login dan gabung grup. */
+export const layout = { columnMax: 600, formMax: 560, authMax: 440, wideMax: 1040, sidebar: 232, heroColumn: 400 };
 export type Breakpoint = 'compact' | 'medium' | 'expanded';
 
 export function useBreakpoint(): Breakpoint {

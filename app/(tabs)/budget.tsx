@@ -1,0 +1,243 @@
+import { useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Body,
+  Button,
+  Columns,
+  ConfirmButtons,
+  H1,
+  HeroCard,
+  Input,
+  Label,
+  Money,
+  Placeholder,
+  ProgressBar,
+  Screen,
+  Section,
+  Tappable,
+  useEscapeKey,
+} from '@/components/ui';
+import { spacing, useBreakpoint, useTheme } from '@/constants/theme';
+import { useBudgets, useCopyBudgets, useDeleteBudget, useSaveBudget } from '@/features/budgets/api';
+import { BudgetBar, levelColor } from '@/features/budgets/BudgetBar';
+import { buildBudgetRows, expenseByCategory, statusText, totalsOf } from '@/features/budgets/logic';
+import { useCategories, useTransactions } from '@/features/transactions/api';
+import { periodFor, periodLabel, shiftPeriod } from '@/lib/date';
+import { formatAmountInput, formatRupiah, parseRupiah } from '@/lib/money';
+
+export default function BudgetScreen() {
+  const t = useTheme();
+  const bp = useBreakpoint();
+  const period = useMemo(() => periodFor(new Date()), []);
+  const prev = useMemo(() => shiftPeriod(period, -1), [period]);
+
+  const categories = useCategories();
+  const budgets = useBudgets(period.monthKey);
+  const prevBudgets = useBudgets(prev.monthKey);
+  const txns = useTransactions(period.start, period.end);
+  const save = useSaveBudget();
+  const del = useDeleteBudget();
+  const copy = useCopyBudgets();
+
+  const [editing, setEditing] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const expenseCats = (categories.data ?? []).filter((c) => c.type === 'expense');
+  const rows = buildBudgetRows(expenseCats, budgets.data ?? [], expenseByCategory(txns.data ?? []));
+  const rowByCat = new Map(rows.map((r) => [r.categoryId, r]));
+  const totals = totalsOf(rows);
+  const unset = expenseCats.filter((c) => !rowByCat.has(c.id));
+  const canCopy = rows.length === 0 && (prevBudgets.data?.length ?? 0) > 0;
+  const amount = parseRupiah(text);
+
+  function startEdit(categoryId: string) {
+    const row = rowByCat.get(categoryId);
+    setEditing(categoryId);
+    setText(row ? String(row.budget) : '');
+    setError(null);
+  }
+
+  async function onSave(categoryId: string) {
+    setError(null);
+    if (amount <= 0) return setError('Isi budget lebih dari 0.');
+    try {
+      await save.mutateAsync({ categoryId, monthKey: period.monthKey, amount });
+      setEditing(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal menyimpan');
+    }
+  }
+
+  async function onDelete(budgetId: string) {
+    setError(null);
+    try {
+      await del.mutateAsync(budgetId);
+      setEditing(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal menghapus');
+    }
+  }
+
+  function toggleEdit(categoryId: string) {
+    if (editing === categoryId) return cancel();
+    startEdit(categoryId);
+    setConfirmDelete(false);
+  }
+
+  function cancel() {
+    setEditing(null);
+    setConfirmDelete(false);
+    setError(null);
+  }
+  useEscapeKey(editing ? cancel : null);
+
+  // Pengedit di bawah baris terpilih (satu terbuka). Lebar >= 640: isian dan Simpan sebaris.
+  function editor(categoryId: string, name: string, budgetId?: string) {
+    const inline = bp !== 'compact';
+    const submit = () => {
+      if (amount > 0 && !save.isPending) onSave(categoryId);
+    };
+    return (
+      <View style={{ gap: spacing.sm, paddingTop: spacing.md }}>
+        <Label>Budget {name} bulan ini (Rp)</Label>
+        <View style={inline ? { flexDirection: 'row', gap: spacing.sm } : { gap: spacing.sm }}>
+          <View style={inline ? { flex: 1 } : undefined}>
+            <Input
+              value={formatAmountInput(amount)}
+              onChangeText={setText}
+              placeholder="Mis. 1.500.000"
+              keyboardType="number-pad"
+              autoFocus
+              onSubmitEditing={submit}
+            />
+          </View>
+          <Button title="Simpan" onPress={() => onSave(categoryId)} loading={save.isPending} disabled={amount <= 0} />
+        </View>
+        {error && <Body style={{ color: t.expense }}>{error}</Body>}
+        {confirmDelete && budgetId ? (
+          <>
+            <Body>Hapus budget {name}? Kategori ini kembali ke daftar belum diatur.</Body>
+            <ConfirmButtons title="Ya, hapus" onConfirm={() => onDelete(budgetId)} onCancel={() => setConfirmDelete(false)} loading={del.isPending} />
+          </>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginLeft: -spacing.md }}>
+            <Button variant="text" title="Batal" onPress={cancel} />
+            {budgetId && <Button variant="text" danger title="Hapus budget" onPress={() => setConfirmDelete(true)} />}
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  const loading = categories.isLoading || budgets.isLoading;
+  const divider = (i: number) => (i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: t.border, paddingTop: spacing.md } : null);
+
+  const hero = (
+    <HeroCard coin={rows.length === 0} style={{ gap: spacing.md }}>
+      <Body muted>Total budget bulan ini</Body>
+      {rows.length > 0 ? (
+        <>
+          <Money value={totals.budget} size={44} />
+          <ProgressBar
+            ratio={totals.ratio}
+            color={totals.level === 'ok' ? t.accent : levelColor(totals.level, t)}
+            height={10}
+            animate
+            coin
+          />
+          <View>
+            <Body style={{ color: totals.level === 'ok' ? t.muted : levelColor(totals.level, t) }}>{statusText(totals)}</Body>
+            <Body muted>Terpakai {formatRupiah(totals.spent)}</Body>
+          </View>
+        </>
+      ) : (
+        <>
+          <Money value={0} size={44} />
+          <Body muted>
+            {canCopy
+              ? `Salin budget ${periodLabel(prev)} (${prevBudgets.data?.length} kategori), atau atur per kategori di daftar.`
+              : 'Belum ada budget. Pilih kategori di daftar untuk mengatur yang pertama.'}
+          </Body>
+        </>
+      )}
+      {canCopy && (
+        <View style={{ marginTop: spacing.sm }}>
+          <Button
+            title={`Salin budget ${periodLabel(prev)}`}
+            onPress={() => copy.mutate({ fromMonthKey: prev.monthKey, toMonthKey: period.monthKey })}
+            loading={copy.isPending}
+          />
+        </View>
+      )}
+    </HeroCard>
+  );
+
+  const list = loading ? (
+    <View style={{ paddingHorizontal: spacing.inset, paddingTop: spacing.xl }}>
+      <Placeholder rows={4} />
+    </View>
+  ) : (
+    <>
+      {rows.length > 0 && (
+        <Section title="Sudah diatur">
+          {rows.map((row, i) => (
+            <View key={row.categoryId} style={divider(i)}>
+              <Tappable accessibilityLabel={`Ubah budget ${row.name}`} onPress={() => toggleEdit(row.categoryId)}>
+                <BudgetBar {...row} />
+              </Tappable>
+              {editing === row.categoryId && editor(row.categoryId, row.name, row.budgetId)}
+            </View>
+          ))}
+        </Section>
+      )}
+      {unset.length > 0 && (
+        <Section title="Belum diatur">
+          {unset.map((c, i) => (
+            <View key={c.id} style={divider(i)}>
+              <Tappable
+                accessibilityLabel={`Atur budget ${c.name}`}
+                onPress={() => toggleEdit(c.id)}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 }}
+              >
+                <Body style={{ fontWeight: '600' }}>{c.name}</Body>
+                <Body style={{ fontWeight: '600' }}>Atur</Body>
+              </Tappable>
+              {editing === c.id && editor(c.id, c.name)}
+            </View>
+          ))}
+        </Section>
+      )}
+    </>
+  );
+
+  return (
+    <Screen wide>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={{
+            paddingHorizontal: bp === 'compact' ? spacing.lg : spacing.xl,
+            paddingTop: bp === 'expanded' ? spacing.xxxl : spacing.lg,
+            paddingBottom: spacing.xxxl,
+            gap: spacing.xl,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <H1 style={{ paddingLeft: spacing.inset }}>Budget {periodLabel(period)}</H1>
+          <Columns
+            left={
+              <View style={{ gap: spacing.md }}>
+                {hero}
+                <Body muted style={{ fontSize: 13, paddingHorizontal: spacing.inset }}>
+                  Peringatan muncul saat terpakai 80% dan saat melewati batas.
+                </Body>
+              </View>
+            }
+            right={list}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}

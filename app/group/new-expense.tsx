@@ -1,8 +1,9 @@
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Body, Button, Chip, Input, Label, Screen } from '@/components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { FormScreen } from '@/components/FormScreen';
+import { Body, Button, Chip, FieldRow, Input, Label, Screen } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -30,18 +31,28 @@ type ItemRow = ItemForm & { key: number };
 let nextItemKey = 0;
 const newItem = (): ItemRow => ({ key: nextItemKey++, name: '', priceText: '', memberIds: [] });
 
-/** Label + input rupiah dalam satu baris (pajak, service, diskon). */
-function AmountRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** Label + isian rupiah (pajak, service, diskon); ketiganya sebaris di lebar >= 640 lewat FieldRow. */
+function AmountField({
+  label,
+  value,
+  onChange,
+  onSubmit,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+}) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <Body style={{ flex: 1 }}>{label}</Body>
+    <View>
+      <Label>{label}</Label>
       <Input
         accessibilityLabel={label}
         value={formatAmountInput(parseRupiah(value))}
         onChangeText={onChange}
+        onSubmitEditing={onSubmit}
         placeholder="0"
         keyboardType="number-pad"
-        style={{ width: 140, paddingVertical: 8 }}
       />
     </View>
   );
@@ -124,6 +135,12 @@ function NewSharedExpense() {
     updateItem(it.key, { memberIds: has ? it.memberIds.filter((id) => id !== memberId) : [...it.memberIds, memberId] });
   }
 
+  const close = () => (router.canGoBack() ? router.back() : router.replace(`/group/${groupId}`));
+  // Enter di isian satu baris = Simpan, hanya bila isian valid dan tidak sedang menyimpan.
+  const submit = () => {
+    if (canSave && !create.isPending) save();
+  };
+
   async function save() {
     setError(null);
     if (!payer) return setError('Pilih siapa yang membayar.');
@@ -155,170 +172,169 @@ function NewSharedExpense() {
   }
 
   return (
-    <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
-          <View>
-            <Label>Judul</Label>
-            <Input value={title} onChangeText={setTitle} placeholder="Mis. Makan malam" autoFocus />
+    <FormScreen title="Pengeluaran bersama" onClose={close}>
+      <View>
+        <Label>Judul</Label>
+        <Input value={title} onChangeText={setTitle} placeholder="Mis. Makan malam" autoFocus onSubmitEditing={submit} />
+      </View>
+
+      {!byItem && (
+        <View>
+          <Label>Jumlah (Rp)</Label>
+          <Input
+            value={formatAmountInput(total)}
+            onChangeText={setAmountText}
+            onSubmitEditing={submit}
+            placeholder="0"
+            keyboardType="number-pad"
+            style={{ fontSize: 28, fontWeight: '700' }}
+          />
+        </View>
+      )}
+
+      <View>
+        <Label>Dibayar oleh</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {list.map((m) => (
+            <Chip key={m.id} label={nameOf(m.id)} selected={payer === m.id} onPress={() => setPayerId(m.id)} />
+          ))}
+        </View>
+      </View>
+
+      {!byItem && (
+        <View>
+          <Label>Ikut patungan</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {list.map((m) => (
+              <Chip key={m.id} label={nameOf(m.id)} selected={!excluded.has(m.id)} onPress={() => toggleParticipant(m.id)} />
+            ))}
           </View>
+        </View>
+      )}
 
-          {!byItem && (
-            <View>
-              <Label>Jumlah (Rp)</Label>
-              <Input
-                value={formatAmountInput(total)}
-                onChangeText={setAmountText}
-                placeholder="0"
-                keyboardType="number-pad"
-                style={{ fontSize: 28, fontWeight: '700' }}
-              />
-            </View>
-          )}
+      <View>
+        <Label>Cara bagi</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {METHODS.map((x) => (
+            <Chip key={x.id} label={x.label} selected={method === x.id} onPress={() => setMethod(x.id)} />
+          ))}
+        </View>
+      </View>
 
-          <View>
-            <Label>Dibayar oleh</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {list.map((m) => (
-                <Chip key={m.id} label={nameOf(m.id)} selected={payer === m.id} onPress={() => setPayerId(m.id)} />
-              ))}
-            </View>
-          </View>
-
-          {!byItem && (
-            <View>
-              <Label>Ikut patungan</Label>
+      {byItem && (
+        <View style={{ gap: spacing.md }}>
+          <Label>Item (harga per baris struk)</Label>
+          {items.map((it, i) => (
+            <View
+              key={it.key}
+              style={{
+                gap: spacing.sm,
+                paddingTop: i ? spacing.md : 0,
+                borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
+                borderColor: t.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Input
+                  accessibilityLabel={`Nama item ${i + 1}`}
+                  value={it.name}
+                  onChangeText={(name) => updateItem(it.key, { name })}
+                  placeholder="Nama item"
+                  style={{ flex: 1, paddingVertical: 8 }}
+                />
+                <Input
+                  accessibilityLabel={`Harga item ${i + 1}`}
+                  value={formatAmountInput(parseRupiah(it.priceText))}
+                  onChangeText={(priceText) => updateItem(it.key, { priceText })}
+                  placeholder="Harga"
+                  keyboardType="number-pad"
+                  style={{ width: 120, paddingVertical: 8 }}
+                />
+              </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <Chip
+                  label="Semua"
+                  selected={it.memberIds.length === list.length}
+                  onPress={() =>
+                    updateItem(it.key, { memberIds: it.memberIds.length === list.length ? [] : list.map((m) => m.id) })
+                  }
+                />
                 {list.map((m) => (
-                  <Chip key={m.id} label={nameOf(m.id)} selected={!excluded.has(m.id)} onPress={() => toggleParticipant(m.id)} />
+                  <Chip
+                    key={m.id}
+                    label={nameOf(m.id)}
+                    selected={it.memberIds.includes(m.id)}
+                    onPress={() => toggleAssignee(it, m.id)}
+                  />
                 ))}
               </View>
-            </View>
-          )}
-
-          <View>
-            <Label>Cara bagi</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {METHODS.map((x) => (
-                <Chip key={x.id} label={x.label} selected={method === x.id} onPress={() => setMethod(x.id)} />
-              ))}
-            </View>
-          </View>
-
-          {byItem && (
-            <View style={{ gap: spacing.md }}>
-              <Label>Item (harga per baris struk)</Label>
-              {items.map((it, i) => (
-                <View
-                  key={it.key}
-                  style={{
-                    gap: spacing.sm,
-                    paddingTop: i ? spacing.md : 0,
-                    borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
-                    borderColor: t.border,
-                  }}
+              {items.length > 1 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus item ${i + 1}`}
+                  onPress={() => setItems((prev) => prev.filter((x) => x.key !== it.key))}
+                  style={{ alignSelf: 'flex-start' }}
                 >
-                  <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <Input
-                      accessibilityLabel={`Nama item ${i + 1}`}
-                      value={it.name}
-                      onChangeText={(name) => updateItem(it.key, { name })}
-                      placeholder="Nama item"
-                      style={{ flex: 1, paddingVertical: 8 }}
-                    />
-                    <Input
-                      accessibilityLabel={`Harga item ${i + 1}`}
-                      value={formatAmountInput(parseRupiah(it.priceText))}
-                      onChangeText={(priceText) => updateItem(it.key, { priceText })}
-                      placeholder="Harga"
-                      keyboardType="number-pad"
-                      style={{ width: 120, paddingVertical: 8 }}
-                    />
-                  </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                    <Chip
-                      label="Semua"
-                      selected={it.memberIds.length === list.length}
-                      onPress={() =>
-                        updateItem(it.key, { memberIds: it.memberIds.length === list.length ? [] : list.map((m) => m.id) })
-                      }
-                    />
-                    {list.map((m) => (
-                      <Chip
-                        key={m.id}
-                        label={nameOf(m.id)}
-                        selected={it.memberIds.includes(m.id)}
-                        onPress={() => toggleAssignee(it, m.id)}
-                      />
-                    ))}
-                  </View>
-                  {items.length > 1 && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Hapus item ${i + 1}`}
-                      onPress={() => setItems((prev) => prev.filter((x) => x.key !== it.key))}
-                      style={{ alignSelf: 'flex-start' }}
-                    >
-                      <Body style={{ color: t.expense, fontSize: 13 }}>Hapus item</Body>
-                    </Pressable>
-                  )}
-                </View>
-              ))}
-              <Button variant="ghost" title="+ Tambah item" onPress={() => setItems((prev) => [...prev, newItem()])} />
-              <AmountRow label="Pajak" value={taxText} onChange={setTaxText} />
-              <AmountRow label="Service" value={serviceText} onChange={setServiceText} />
-              <AmountRow label="Diskon" value={discountText} onChange={setDiscountText} />
+                  <Body style={{ color: t.expense, fontSize: 13 }}>Hapus item</Body>
+                </Pressable>
+              )}
             </View>
-          )}
+          ))}
+          <Button variant="ghost" title="+ Tambah item" onPress={() => setItems((prev) => [...prev, newItem()])} />
+          <FieldRow>
+            <AmountField label="Pajak" value={taxText} onChange={setTaxText} onSubmit={submit} />
+            <AmountField label="Service" value={serviceText} onChange={setServiceText} onSubmit={submit} />
+            <AmountField label="Diskon" value={discountText} onChange={setDiscountText} onSubmit={submit} />
+          </FieldRow>
+        </View>
+      )}
 
-          <View style={{ gap: spacing.sm }}>
-            <Label>Porsi tiap orang</Label>
-            {rows.map((m) => (
-              <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <Body style={{ flex: 1 }}>{nameOf(m.id)}</Body>
-                {method === 'percent' && (
-                  <Input
-                    accessibilityLabel={`Persen ${nameOf(m.id)}`}
-                    value={percentText[m.id] ?? ''}
-                    onChangeText={(v) => setPercentText({ ...percentText, [m.id]: v.replace(/[^0-9.,]/g, '') })}
-                    placeholder="%"
-                    keyboardType="decimal-pad"
-                    style={{ width: 80, paddingVertical: 8 }}
-                  />
-                )}
-                {method === 'exact' ? (
-                  <Input
-                    accessibilityLabel={`Nominal ${nameOf(m.id)}`}
-                    value={formatAmountInput(parseRupiah(shareText[m.id] ?? ''))}
-                    onChangeText={(v) => setShareText({ ...shareText, [m.id]: v })}
-                    placeholder="0"
-                    keyboardType="number-pad"
-                    style={{ width: 140, paddingVertical: 8 }}
-                  />
-                ) : (
-                  <Body style={{ minWidth: 96, textAlign: 'right', fontWeight: '600' }}>
-                    {preview ? formatRupiah(preview.shares[m.id] ?? 0) : '-'}
-                  </Body>
-                )}
-              </View>
-            ))}
-            {byItem && preview && (
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Body style={{ flex: 1, fontWeight: '700' }}>Total tagihan</Body>
-                <Body style={{ fontWeight: '700' }}>{formatRupiah(preview.total)}</Body>
-              </View>
+      <View style={{ gap: spacing.sm }}>
+        <Label>Porsi tiap orang</Label>
+        {rows.map((m) => (
+          <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Body style={{ flex: 1 }}>{nameOf(m.id)}</Body>
+            {method === 'percent' && (
+              <Input
+                accessibilityLabel={`Persen ${nameOf(m.id)}`}
+                value={percentText[m.id] ?? ''}
+                onChangeText={(v) => setPercentText({ ...percentText, [m.id]: v.replace(/[^0-9.,]/g, '') })}
+                placeholder="%"
+                keyboardType="decimal-pad"
+                style={{ width: 80, paddingVertical: 8 }}
+              />
             )}
-            {!ready && (
-              <Body muted>{byItem ? 'Isi harga item untuk melihat porsi tiap orang.' : 'Isi jumlah untuk melihat porsi tiap orang.'}</Body>
+            {method === 'exact' ? (
+              <Input
+                accessibilityLabel={`Nominal ${nameOf(m.id)}`}
+                value={formatAmountInput(parseRupiah(shareText[m.id] ?? ''))}
+                onChangeText={(v) => setShareText({ ...shareText, [m.id]: v })}
+                placeholder="0"
+                keyboardType="number-pad"
+                style={{ width: 140, paddingVertical: 8 }}
+              />
+            ) : (
+              <Body style={{ minWidth: 96, textAlign: 'right', fontWeight: '600' }}>
+                {preview ? formatRupiah(preview.shares[m.id] ?? 0) : '-'}
+              </Body>
             )}
-            {previewError && <Body style={{ color: t.expense }}>{previewError}</Body>}
           </View>
+        ))}
+        {byItem && preview && (
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Body style={{ flex: 1, fontWeight: '700' }}>Total tagihan</Body>
+            <Body style={{ fontWeight: '700' }}>{formatRupiah(preview.total)}</Body>
+          </View>
+        )}
+        {!ready && (
+          <Body muted>{byItem ? 'Isi harga item untuk melihat porsi tiap orang.' : 'Isi jumlah untuk melihat porsi tiap orang.'}</Body>
+        )}
+        {previewError && <Body style={{ color: t.expense }}>{previewError}</Body>}
+      </View>
 
-          {preview && !title.trim() && <Body muted>Isi judul untuk menyimpan.</Body>}
-          {error && <Body style={{ color: t.expense }}>{error}</Body>}
-          <Button title="Simpan" onPress={save} loading={create.isPending} disabled={!canSave} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+      {preview && !title.trim() && <Body muted>Isi judul untuk menyimpan.</Body>}
+      {error && <Body style={{ color: t.expense }}>{error}</Body>}
+      <Button title="Simpan" onPress={save} loading={create.isPending} disabled={!canSave} />
+    </FormScreen>
   );
 }

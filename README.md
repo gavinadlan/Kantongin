@@ -20,7 +20,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Migrasi scan struk (`0005_receipts.sql`: bucket foto struk privat, kuota scan harian) | Siap (sudah dijalankan) |
 | Migrasi pengerasan patungan (`0006_group_hardening.sql`: pengeluaran dan pelunasan hanya lewat fungsi, cegah pelunasan ganda; uji: `supabase/tests/group_hardening.sql`) | Siap (sudah dijalankan) |
 | Patungan: API + realtime (`src/features/groups/api.ts`), daftar/buat/gabung grup, kode undangan + Bagikan, tautan `group/join/<kode>`, detail grup (anggota, tamu, pengeluaran, saldo, Tandai lunas), form pengeluaran bersama (rata, persen, nominal), form pengeluaran bersama per item (pajak, service, diskon), hapus pengeluaran (ketuk pengeluaran, lalu konfirmasi), batalkan pelunasan (ketuk riwayat pelunasan, lalu konfirmasi) | Siap + unit test |
-| Identitas visual dan responsif (logo, warna, Poppins + Inter, ikon Feather, ikon PWA, sidebar di layar lebar, dua kolom; `docs/DESIGN.md`) | Siap; detail grup perlu dicek visual; logo berwarna mode gelap tertunda |
+| Identitas visual dan responsif (logo, warna, Poppins + Inter, ikon Feather, ikon PWA, sidebar di layar lebar, dua kolom, form dan login di tengah, layar Budget baru; `docs/DESIGN.md`) | Siap; detail grup dan daftar Budget berisi data perlu dicek visual; logo berwarna mode gelap tertunda |
 | Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 
@@ -93,7 +93,7 @@ Ganti `bundleIdentifier` / `package` di `app.json` (sekarang `com.example.kanton
 
 ## Struktur singkat
 ```
-app/            halaman (Expo Router): (auth)/login, (tabs)/*, transaction/new, budget/index, group/*
+app/            halaman (Expo Router): (auth)/login, (tabs)/* (termasuk budget dan group/[id]), transaction/new, group/new-expense, group/join/[kode]
 src/components  komponen UI
 src/features    logika per domain: auth, wallets, transactions, groups (split.ts)
 src/lib         supabase client, format uang, periode bulanan

@@ -263,6 +263,27 @@ bertumpuk, tepi kiri teks hero tidak sejajar, layar terasa monokrom.
 - [x] Dicek di Chrome headless dengan sesi palsu dan jaringan ke Supabase diblokir (data kosong): Beranda 360/768/1280/2000 terang dan
   gelap, daftar grup 360 dan 1280, cincin fokus menu sidebar. Detail grup belum dicek visual (perlu data grup asli).
 
+## UI3. Layar di luar sidebar dan layar Budget
+Hanya tampilan. Akar masalah: `Screen` di expanded selalu rata kiri, padahal layar di luar `(tabs)` tidak punya sidebar.
+- [x] `ShellContext` (default false; true dari `app/(tabs)/_layout.tsx` hanya saat sidebar tampil). `Screen`: dalam shell + expanded =
+  rata kiri; lainnya di tengah (form 560, login/gabung 440 lewat `maxWidth`, 1040 bila `wide`).
+- [x] Budget (`app/(tabs)/budget.tsx`) dan detail grup (`app/(tabs)/group/[id].tsx`) pindah ke `(tabs)` sebagai layar tersembunyi
+  (`href: null`); URL tetap `/budget` dan `/group/<id>`. Sidebar menandai menu induk (Beranda, Patungan). Tombol kembali di header
+  compact/medium (`HeaderBack`, tanpa riwayat ke `/` atau `/groups`); di expanded header disembunyikan dan judul ada di isi.
+  `backBehavior="history"`. Entri Stack lama dihapus. Tautan undangan `/group/join/<kode>`, `/group/new-expense`, dan `router.push`
+  ke `/budget` serta `/group/<id>` tetap. Belum masuk di dalam shell kini diarahkan ke `/login?next=<halaman>`.
+- [x] Form (`FormScreen`): kolom 560 di tengah, jarak atas lega; di web judul H1 + tombol Tutup di isi (header modal disembunyikan),
+  Escape menutup, Enter menyimpan; `FieldRow` menyusun Toko + Catatan dan Pajak + Service + Diskon sebaris di >= 640. Emoji peringatan
+  budget di form dihapus (warna dan kalimat sudah cukup).
+- [x] Login dan gabung grup: kolom 440 di tengah, logo di atas; header gabung grup disembunyikan (judul di isi).
+- [x] Layar Budget: `Screen wide` + `Columns`; hero "Total budget bulan ini" (`Money`, progres utama beranimasi, status, "Salin budget
+  {bulan lalu}" bila berlaku); keterangan 80% di bawah hero; bagian "Sudah diatur" dan "Belum diatur" tanpa kartu per baris
+  (`Tappable`); `BudgetBar` kini nama + `Money` terpakai, bar 4 px, status dan "dari Rp…" 13 px; pengedit inline (sebaris di >= 640,
+  Enter/Escape, autoFocus, "Hapus budget" dengan konfirmasi di halaman); rangka `Placeholder` saat memuat.
+- [x] Dicek di Chrome headless (sesi palsu, jaringan ke Supabase diblokir) pada 360/768/1280/2000, terang dan gelap sebagian:
+  Budget, Catat transaksi, Pengeluaran bersama (keadaan galat), detail grup (keadaan memuat), gabung grup, login. Di 1280/2000 form
+  dan login di tengah, sidebar tampil di Budget dan detail grup. Daftar Budget berisi data dan detail grup berisi data belum dicek visual.
+
 **Kriteria selesai Fase A**: seluruh alur di A7 lolos; `npm run typecheck`, `npm test`, dan export web bersih; tidak ada insert langsung ke
 `group_members` selain lewat fungsi/kebijakan di atas; semua uang bulat dan melewati `fromDb`.
 
