@@ -202,7 +202,7 @@ Bagian 1: migrasi `supabase/migrations/0006_group_hardening.sql` (idempoten).
   skrip terbukti melaporkan GAGAL bila harapan diubah, dan data uji selalu dibatalkan. Uji bersamaan: dua sesi mencatat pelunasan yang
   sama, sesi kedua menunggu kunci lalu ditolak `already_settled` (hanya satu baris). Skrip uji adalah satu blok DO yang selalu diakhiri
   error berisi ringkasan (setara ROLLBACK, dan pesannya terlihat di SQL Editor, yang hanya menampilkan hasil pernyataan terakhir).
-- [x] Nomor migrasi Fase C dan D digeser: C1 `0007_offline.sql`, D1 `0008_insights.sql`.
+- [x] Nomor migrasi Fase C dan D digeser: C1 `0007_offline.sql`, D1 `0008_insights.sql` (kemudian digeser lagi oleh A10: `0008`, `0009`).
 - [x] **[BERHENTI: pengguna]** Jalankan `0006_group_hardening.sql` (setelah `0005`) di SQL Editor, lalu tempel dan jalankan
   `supabase/tests/group_hardening.sql`; hasil yang diharapkan: pesan "LULUS: semua 40 skenario ...". Sampai klien (b) selesai,
   **Tandai lunas** gagal karena insert langsung ke `settlements` sudah dicabut; segera balas "sudah".
@@ -223,6 +223,27 @@ Bagian 2: klien.
 - [x] h. `allocate` (dipakai rata dan persen) memakai sisa terbesar, seri ke pembayar dulu: Rp101 rata bertiga = 34/34/33.
 - Tambahan: nama tamu dibatasi 40 huruf juga di aplikasi; pesan untuk kode error baru (dan `not_involved`, `already_settled`) di
   `RPC_MESSAGES`, diuji.
+
+## A10 – Tautkan tamu ke akun
+Bug "tamu ganda": tamu yang ditambahkan sebelum orangnya bergabung tetap terpisah dari akunnya, sehingga utang dan porsi menempel di
+baris tamu (contoh nyata: grup "bill cafe" punya "fauzan (tamu)" dengan porsi Rp60.000 dan "fauzan" sebagai akun).
+- [x] Migrasi `supabase/migrations/0007_claim_guest.sql`: `claim_guest(p_group_id, p_guest_member, p_target_member)` (security definer,
+  hanya authenticated). Validasi: pemanggil anggota (`not_member`), baris tamu memang tamu di grup itu dan tujuan adalah akun di grup
+  yang sama (`invalid_member`), pemanggil pembuat grup atau pemilik akun tujuan (`not_allowed`). Kunci per grup
+  (`pg_advisory_xact_lock`). Semua rujukan dipindah (`shared_expenses.paid_by`, `expense_splits.member_id` dengan porsi dan persen
+  dijumlahkan bila bentrok, `item_assignments.member_id` dengan bobot dijumlahkan bila bentrok, `settlements.from_member/to_member`),
+  pelunasan tamu↔tujuan menjadi X→X dan di-soft-delete, lalu baris tamu dihapus (satu-satunya hapus permanen; `group_members`
+  tidak punya `deleted_at`). Constraint 0001 `from_member <> to_member` diganti `settlements_distinct_members`
+  (`from <> to or deleted_at is not null`) agar pelunasan gabungan tetap tersimpan sebagai riwayat.
+- [x] Uji `supabase/tests/claim_guest.sql` (pola group_hardening): 19 skenario lulus di Postgres 14 lokal; 0007 dua kali tanpa error;
+  `group_hardening.sql` tetap 40/40; skrip terbukti melaporkan GAGAL bila harapan diubah.
+- [ ] **[BERHENTI: pengguna]** Jalankan `0007_claim_guest.sql` di SQL Editor, lalu tempel dan jalankan `supabase/tests/claim_guest.sql`
+  (harapan: "LULUS: semua 19 skenario tautkan tamu ...").
+- [ ] Klien (setelah 0007): `useClaimGuest` di `src/features/groups/api.ts` (invalidate grup), kode `not_allowed` di `RPC_MESSAGES`,
+  aturan siapa boleh menautkan (`canClaimGuest`) di `logic.ts` dengan unit test.
+- [ ] UI: di bagian Anggota, baris tamu punya "Tautkan ke akun" (pembuat grup memilih akun tujuan; anggota biasa "Ini saya"),
+  konfirmasi menyebut nama dan bahwa utang/porsi ikut pindah dan tidak bisa dibatalkan. Setelah bergabung lewat
+  `group/join/[code]`, bila grup punya tamu: "Apakah Anda salah satu dari ini?" dengan daftar tamu dan "Bukan saya / lewati".
 
 ## UI1. Identitas visual
 Hanya tampilan (tanpa mengubah logika, API, atau migrasi). Arah dan token: `docs/DESIGN.md`.
@@ -450,7 +471,7 @@ Ini fase yang paling banyak mengubah kode, jadi dikerjakan setelah A dan B. Patu
   (saldo awal + pemasukan − pengeluaran − transfer keluar + transfer masuk, hanya baris tidak terhapus). Taruh sebagai fungsi murni + test.
 - Kategori disalin ke lokal hanya untuk dibaca (cache).
 
-## C1. Migrasi `supabase/migrations/0007_offline.sql`
+## C1. Migrasi `supabase/migrations/0008_offline.sql`
 - [ ] `alter table budgets add column if not exists deleted_at timestamptz;` dan indeks `budgets (user_id, updated_at)`.
 - [ ] Pastikan semua tabel yang disinkronkan punya indeks `(user_id, updated_at)` (wallets, transactions, budgets; categories pada `user_id`).
 - [ ] Ubah `useBudgets`/`useSaveBudget`/`useDeleteBudget`/`useCopyBudgets` (di `src/features/budgets/api.ts`): baca dengan `.is('deleted_at', null)`,
@@ -519,7 +540,7 @@ Aturan inti (nomor 3 di `AGENTS.md`): **semua angka dihitung kode**; model bahas
 - **Pagar narasi**: setelah model menulis penjelasan, periksa bahwa setiap angka di teks ada di kumpulan angka `payload`. Bila ada angka asing, buang
   narasi model dan pakai narasi templat deterministik. Model hanya boleh menulis 3 sampai 5 kalimat, tanpa angka baru, tanpa saran investasi.
 
-## D1. Migrasi `supabase/migrations/0008_insights.sql`
+## D1. Migrasi `supabase/migrations/0009_insights.sql`
 - [ ] Indeks unik `insights (user_id, month, kind)` (satu baris per jenis per bulan; payload berisi daftar), agar pembuatan ulang bersifat upsert.
 - [ ] Fungsi `public.spending_by_category(p_from timestamptz, p_to timestamptz) returns table (category_id uuid, total numeric)`,
   `security invoker` (RLS berlaku), menjumlah `transactions` jenis expense yang tidak terhapus dalam rentang.
