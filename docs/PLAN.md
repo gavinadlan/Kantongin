@@ -17,8 +17,10 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Budget per kategori per bulan, peringatan 80%/100% di form transaksi, salin dari bulan lalu.
 - Patungan (Fase A, selesai dan diuji pengguna dengan dua akun): grup, kode undangan, tamu, pengeluaran bersama (rata, persen, nominal,
   per item), saldo, pelunasan dan pembatalannya, hapus pengeluaran, realtime. Logika murni di `src/features/groups/split.ts` dan `logic.ts`.
-- Migrasi `0001`–`0006` sudah dijalankan pengguna di Supabase (`0005` scan struk, `0006` pengerasan patungan A9).
-- Belum ada: scan struk, mode offline, insight.
+- Tautkan tamu ke akun (A10).
+- Migrasi `0001`–`0007` sudah dijalankan pengguna di Supabase (`0005` scan struk, `0006` pengerasan patungan A9, `0007` tautkan tamu A10).
+- Belum ada: scan struk, rilis beta, mode offline, insight.
+- Berikutnya: Fase B, lalu Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -31,6 +33,7 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 
 Fase B bagian terakhir (hubungan ke patungan) mensyaratkan Fase A selesai. Fase C dikerjakan setelah A dan B karena
 paling banyak mengubah lapisan data. Patungan dan scan struk memang butuh internet; offline hanya untuk pencatatan pribadi.
+Urutan pengerjaan terbaru (termasuk Fase R, F, dan G) ada di "Urutan baru" setelah Fase D.
 
 ## Aturan khusus rencana ini
 - **Sebelum mengubah apa pun**, jalankan `npm run typecheck && npm test` untuk memastikan titik awal bersih.
@@ -572,6 +575,101 @@ pengguna baru tanpa data melihat "Data belum cukup"; test `_shared/insights` lul
 
 ---
 
+# Urutan baru
+
+**B → R → D → C.** Beta dirilis setelah scan struk agar patungan dan scan struk dipakai orang nyata lebih dulu, sementara insight
+butuh beberapa bulan data dan mode offline paling banyak mengubah lapisan data.
+- Fase F dan G belum masuk urutan; jadwalnya diputuskan nanti.
+- Nomor migrasi di C1 dan D1 ditulis dengan urutan lama. Saat fase itu dikerjakan, pakai nomor kosong berikutnya dan perbarui judul langkahnya.
+- Tabel "Urutan dan ketergantungan" di atas tetap berlaku untuk ketergantungan antarfase.
+
+---
+
+# Fase R: Rilis beta
+
+**Tujuan**: Kantongin bisa dipasang dan dipakai orang di luar pengembang, dengan akun yang aman, dokumen hukum dasar, dan jalur masukan.
+Cara teknis tiap langkah diputuskan saat langkah itu dikerjakan.
+
+## R1. Identitas aplikasi
+- [ ] Ganti bundle id `com.example.kantongin` di `app.json` (iOS dan Android) dengan id milik pengguna.
+- [ ] **[BERHENTI: pengguna]** Cek ketersediaan nama "Kantongin" di Play Store, App Store, dan domain; putuskan nama akhir.
+
+## R2. Akun
+- [ ] **[BERHENTI: pengguna]** Nyalakan konfirmasi email dan atur SMTP sendiri di Supabase (lihat Lampiran nomor 6).
+- [ ] Lupa password: minta tautan reset dan atur password baru.
+- [ ] Login Google dan Apple.
+- [ ] Hapus akun beserta semua datanya, dengan konfirmasi yang jelas.
+
+## R3. Dokumen hukum
+- [ ] Kebijakan privasi dan syarat penggunaan dalam Bahasa Indonesia, bisa dibuka dari aplikasi dan web.
+- [ ] **[BERHENTI: pengguna]** Pengguna meninjau isinya sebelum terbit.
+
+## R4. Distribusi
+- [ ] **[BERHENTI: pengguna]** PWA di domain sendiri.
+- [ ] **[BERHENTI: pengguna]** APK lewat EAS Build, dibagikan lewat Play Console internal testing.
+
+## R5. Masukan
+- [ ] Tombol **Kirim masukan** di Pengaturan.
+
+**Kriteria selesai Fase R**: pengguna baru bisa mendaftar (email terkonfirmasi, Google, atau Apple), memulihkan password, dan menghapus
+akunnya; aplikasi terpasang dari Play internal testing dan dari PWA di domain sendiri; kebijakan privasi dan syarat bisa dibuka;
+masukan sampai ke pengembang.
+
+---
+
+# Fase F: Fondasi
+
+**Tujuan**: perubahan bisa dirilis dengan aman dan berulang, dan masalah di tangan pengguna terlihat tanpa membocorkan data keuangan.
+
+## F1. Database
+- [ ] `supabase db push` menggantikan SQL Editor. Perbaiki riwayat migrasi dulu (lihat "Aturan khusus rencana ini").
+- [ ] Proyek Supabase terpisah untuk staging dan produksi.
+
+## F2. CI
+- [ ] GitHub Actions: `npm run typecheck`, `npm test` (vitest), export web, dan tes SQL di `supabase/tests`.
+
+## F3. Pemantauan
+- [ ] Pemantauan error. Laporan tidak memuat nominal, nama, atau data keuangan lain.
+- [ ] Analitik penggunaan tanpa nominal dan tanpa nama.
+
+## F4. Pembaruan
+- [ ] EAS Update untuk mengirim perbaikan JavaScript tanpa build baru.
+
+**Kriteria selesai Fase F**: migrasi baru masuk ke staging lalu produksi lewat `db push`; setiap push ke GitHub menjalankan keempat
+pemeriksaan; error dan peristiwa analitik terlihat tanpa nominal atau nama.
+
+---
+
+# Fase G: Patungan untuk pertumbuhan
+
+**Tujuan**: patungan menjadi pintu masuk pengguna baru. Tamu bisa melihat dan menyelesaikan bagiannya, lalu terdorong membuat akun.
+
+## G1. Tamu
+- [ ] Tautan baca-saja untuk tamu: melihat saldo dan pengeluaran grup tanpa akun.
+- [ ] Metrik corong tamu → akun (dibuka, bergabung, membuat akun), tanpa nominal atau nama (lihat F3).
+
+## G2. Penagihan
+- [ ] **Ingatkan** lewat tautan `wa.me` berisi pesan siap kirim.
+- [ ] Info pembayaran penerima (mis. nomor rekening atau e-wallet) ditampilkan ke yang berutang. Aplikasi tidak memindahkan uang.
+
+## G3. Pengeluaran grup
+- [ ] Pengeluaran rutin grup (mis. sewa atau langganan bersama).
+- [ ] Mata uang trip. **Perlu desain dulu** (kurs, pembulatan, saldo campuran) sebelum ada kode.
+
+**Kriteria selesai Fase G**: tamu tanpa akun bisa membuka tautan dan melihat bagiannya; pengingat dan info pembayaran terkirim lewat
+WhatsApp; corong tamu → akun terukur.
+
+---
+
+# Di luar cakupan
+
+Tidak dikerjakan di fase mana pun:
+- Memindahkan uang (pembayaran, dompet digital, penagihan otomatis).
+- Scraping bank atau mengambil mutasi rekening dengan kredensial pengguna.
+- Saran investasi.
+
+---
+
 # Lampiran: catatan skema dan jebakan yang sudah diketahui
 
 1. **View `budget_progress` jangan dipakai.** Ia memakai `date_trunc('month', occurred_at)` pada zona UTC dan mengabaikan `profiles.month_start_day`,
@@ -581,12 +679,12 @@ pengguna baru tanpa data melihat "Data belum cukup"; test `_shared/insights` lul
 3. `ai_usage.day` bawaan memakai `current_date` (UTC). Fungsi baru di atas memakai tanggal Asia/Jakarta secara eksplisit; jangan mencampur keduanya.
 4. Bucket Storage `receipts` belum ada sampai migrasi B1 dijalankan.
 5. Hanya pemilik grup yang boleh menambah anggota (RLS); bergabung dan tamu ditangani oleh A1. Nama anggota lain dibaca lewat fungsi `group_member_names` (A3a), bukan langsung dari `profiles`.
-6. Konfirmasi email dimatikan hanya untuk pengembangan. Nyalakan lagi dan atur SMTP sebelum rilis publik.
-7. Identitas aplikasi masih `com.example.kantongin` di `app.json`; ganti sebelum build store. Nama "Kantongin" belum dicek ketersediaannya di store/domain.
+6. Konfirmasi email dimatikan hanya untuk pengembangan. Nyalakan lagi dan atur SMTP sebelum rilis publik (R2).
+7. Identitas aplikasi masih `com.example.kantongin` di `app.json`; ganti sebelum build store. Nama "Kantongin" belum dicek ketersediaannya di store/domain (R1).
 8. Belum ada notifikasi push (di Expo Go terbatas). Peringatan budget saat ini hanya di dalam aplikasi; push butuh development build (EAS).
 9. Kunci di `.env` adalah kunci publik (anon/publishable). Kunci `service_role`/`secret` tidak boleh masuk ke aplikasi atau repositori.
 
-## Backlog di luar fase (urutan bebas, setelah A sampai D)
-Pengaturan tanggal gajian · target tabungan (`goals`) · daftar dan pengingat langganan (`recurring_rules`) · hapus akun beserta datanya ·
-ekspor CSV · login Google/Apple · notifikasi push via development build · tanya-jawab dengan data sendiri (F19) · rilis APK/PWA (EAS) ·
-bahasa dan mata uang lain.
+## Backlog di luar fase (urutan bebas)
+Pengaturan tanggal gajian · target tabungan (`goals`) · daftar dan pengingat langganan (`recurring_rules`) · ekspor CSV ·
+notifikasi push via development build · tanya-jawab dengan data sendiri (F19) · bahasa lain · mata uang lain untuk pencatatan pribadi.
+Sudah dipindah: hapus akun, login Google/Apple, dan rilis APK/PWA ke Fase R; mata uang untuk patungan ke Fase G (mata uang trip).
