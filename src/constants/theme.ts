@@ -1,46 +1,83 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, useColorScheme, useWindowDimensions } from 'react-native';
+import { resolveScheme } from '@/features/appearance/logic';
+import { useAppearance } from '@/features/appearance/store';
 
-// Palet dan kontras: docs/DESIGN.md. Tosca (accent) hanya untuk satu hal penting per layar dan cincin fokus,
-// bukan untuk teks kecil (3,3:1 di putih). Tombol utama memakai Tinta (primary).
+// Palet dan kontras: docs/DESIGN.md. Gaya "kartun tegas": garis tepi tebal (outline), bayangan keras bergeser
+// ke kanan bawah (shadow), kartu warna cerah. Aksen biru (accent) tidak dipakai untuk teks kecil.
 const light = {
-  bg: '#F4F7F6', // kertas
-  card: '#FFFFFF', // lembar
-  text: '#0B2B2A', // tinta
-  muted: '#566B67',
-  border: '#DCE5E3', // garis pemisah (dekoratif)
-  lineStrong: '#788C88', // tepi input, tombol sekunder, chip (>= 3:1)
-  accent: '#0E9F8E', // tosca
+  bg: '#FFFFFF', // latar layar putih; kartu dibedakan oleh garis tepi dan bayangan
+  card: '#FFFFFF', // kartu dan input
+  text: '#0B2534', // tinta biru gelap
+  muted: '#4A6172',
+  border: '#D3E3EC', // garis pemisah tipis di dalam kartu (dekoratif)
+  lineStrong: '#0B2534', // tepi komponen (input, chip)
+  outline: '#0B2534', // garis tepi tebal kartu dan tombol
+  shadow: '#0B2534', // bayangan keras
+  accent: '#1C86C8', // biru: progres utama, cincin fokus (non-teks, 3,6:1 di latar)
   coin: '#FFB020',
-  primary: '#0B2B2A',
+  primary: '#0B2534',
   primaryText: '#FFFFFF',
   income: '#15803D',
   expense: '#B42318',
   warn: '#B54708',
-  chip: '#E7EEEC', // isian lembut: lintasan progres
+  chip: '#E1EDF5', // lintasan progres
+  // Kartu bersorot: latar biru tua, teks putih (5,8:1).
+  heroBg: '#0E6BA3',
+  onHero: '#FFFFFF',
+  onHeroMuted: '#DCEEFA',
+  // Warna kartu ringkasan (tile) dan pil menu aktif. Teks di atasnya selalu `onTile` (tinta), di mode gelap juga.
+  yellow: '#FFC233',
+  aqua: '#5EDFCF',
+  mint: '#CDF3EC',
+  sky: '#A9D9F2',
+  peach: '#FFD9C7',
+  onTile: '#0B2534',
+  onTileMuted: '#2E4A5C',
+  badge: '#FFFFFF', // latar lingkaran ikon, pil, dan kotak logo
 };
 
 const dark: typeof light = {
-  bg: '#071A19',
-  card: '#0E2524',
-  text: '#E8F1EF',
-  muted: '#93AAA6',
-  border: '#1F3B39',
-  lineStrong: '#5E7975',
-  accent: '#2CC7B2',
+  bg: '#061826',
+  card: '#0F2738',
+  text: '#E6F1F8',
+  muted: '#9BB3C3',
+  border: '#1F3A4D',
+  lineStrong: '#6E93AA',
+  outline: '#6E93AA',
+  shadow: '#000000',
+  accent: '#4DB3F0',
   coin: '#FFB020',
-  primary: '#E8F1EF',
-  primaryText: '#071A19',
+  primary: '#FFC233',
+  primaryText: '#0B2534',
   income: '#4ADE80',
   expense: '#F87171',
   warn: '#FBBF24',
-  chip: '#14302E',
+  chip: '#183449',
+  heroBg: '#0D5C8D',
+  onHero: '#FFFFFF',
+  onHeroMuted: '#D3E9F7',
+  yellow: '#FFC233',
+  aqua: '#5EDFCF',
+  mint: '#B9EDE3',
+  sky: '#A9D9F2',
+  peach: '#FFD0BA',
+  onTile: '#0B2534',
+  onTileMuted: '#2E4A5C',
+  badge: '#FFFFFF',
 };
 
 export type Theme = typeof light;
 
+/** Mode yang dipakai: pilihan Tampilan di Pengaturan, atau mode perangkat bila "Ikuti sistem". */
+export function useColorMode(): 'light' | 'dark' {
+  const system = useColorScheme();
+  const mode = useAppearance((s) => s.mode);
+  return resolveScheme(mode, system);
+}
+
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? dark : light;
+  return useColorMode() === 'dark' ? dark : light;
 }
 
 /** `inset`: jarak tepi kiri teks di kartu hero, juga dipakai bagian di bawahnya agar tepi kirinya sejajar. */
@@ -77,13 +114,17 @@ export function useReducedMotion(): boolean {
   return reduce;
 }
 
-/** Radius sesuai tingkat: input/tombol 12, kartu 16, kartu hero 24, chip pil. */
-export const radius = { sm: 8, md: 12, lg: 16, xl: 24, pill: 999 };
+/** Radius sesuai tingkat: kecil 8, tombol/input 14, kartu 20, kartu besar 24, chip pil. */
+export const radius = { sm: 8, md: 14, lg: 20, xl: 24, pill: 999 };
+
+/** Tebal garis tepi kartu, tombol, input, dan chip. */
+export const strokeWidth = 2;
 
 // Font: Poppins untuk judul dan angka besar, Inter untuk isi. Dimuat di app/_layout.tsx.
 // Bila gagal dimuat, dipakai font sistem dengan ketebalan yang sama.
 const FAMILY = {
   display: ['Poppins_600SemiBold', '600'],
+  displayBold: ['Poppins_700Bold', '700'],
   body: ['Inter_400Regular', '400'],
   medium: ['Inter_500Medium', '500'],
   semibold: ['Inter_600SemiBold', '600'],

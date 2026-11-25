@@ -1,8 +1,8 @@
 import Feather from '@expo/vector-icons/Feather';
 import { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { H1, Screen, Tappable, useEscapeKey } from '@/components/ui';
-import { radius, spacing, useBreakpoint, useTheme } from '@/constants/theme';
+import { H1, Screen, surface, Tappable, useEscapeKey } from '@/components/ui';
+import { spacing, useBreakpoint, useTheme } from '@/constants/theme';
 
 /**
  * Kerangka form di luar shell (Catat transaksi, Pengeluaran bersama): kolom 560 di tengah, jarak atas lega.
@@ -31,7 +31,7 @@ export function FormScreen({ title, onClose, children }: { title: string; onClos
               <Tappable
                 accessibilityLabel="Tutup"
                 onPress={onClose}
-                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md }}
+                style={[surface(t, t.card, 3, 22), { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }]}
               >
                 <Feather name="x" size={22} color={t.text} />
               </Tappable>

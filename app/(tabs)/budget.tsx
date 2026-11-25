@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import {
   Body,
   Button,
+  Card,
   Columns,
   ConfirmButtons,
   H1,
+  Heading,
   HeroCard,
   Input,
   Label,
@@ -14,6 +16,7 @@ import {
   ProgressBar,
   Screen,
   Section,
+  surface,
   Tappable,
   useEscapeKey,
 } from '@/components/ui';
@@ -100,7 +103,7 @@ export default function BudgetScreen() {
       if (amount > 0 && !save.isPending) onSave(categoryId);
     };
     return (
-      <View style={{ gap: spacing.sm, paddingTop: spacing.md }}>
+      <View style={{ gap: spacing.sm }}>
         <Label>Budget {name} bulan ini (Rp)</Label>
         <View style={inline ? { flexDirection: 'row', gap: spacing.sm } : { gap: spacing.sm }}>
           <View style={inline ? { flex: 1 } : undefined}>
@@ -132,10 +135,10 @@ export default function BudgetScreen() {
   }
 
   const loading = categories.isLoading || budgets.isLoading;
-  const divider = (i: number) => (i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: t.border, paddingTop: spacing.md } : null);
+  const divider = (i: number) => (i > 0 ? { borderTopWidth: 1, borderColor: t.border, paddingTop: spacing.sm } : null);
 
   const hero = (
-    <HeroCard coin={rows.length === 0} style={{ gap: spacing.md }}>
+    <HeroCard style={{ gap: spacing.md }}>
       <Body muted>Total budget bulan ini</Body>
       {rows.length > 0 ? (
         <>
@@ -175,31 +178,41 @@ export default function BudgetScreen() {
   );
 
   const list = loading ? (
-    <View style={{ paddingHorizontal: spacing.inset, paddingTop: spacing.xl }}>
+    <Card>
       <Placeholder rows={4} />
-    </View>
+    </Card>
   ) : (
     <>
       {rows.length > 0 && (
-        <Section title="Sudah diatur">
-          {rows.map((row, i) => (
-            <View key={row.categoryId} style={divider(i)}>
-              <Tappable accessibilityLabel={`Ubah budget ${row.name}`} onPress={() => toggleEdit(row.categoryId)}>
-                <BudgetBar {...row} />
-              </Tappable>
-              {editing === row.categoryId && editor(row.categoryId, row.name, row.budgetId)}
-            </View>
-          ))}
-        </Section>
+        <View style={{ gap: spacing.md }}>
+          <Heading>Sudah diatur</Heading>
+          {rows.map((row) => {
+            const over = row.level === 'over';
+            return (
+              <View key={row.categoryId} style={{ gap: spacing.md }}>
+                <Tappable
+                  accessibilityLabel={`Ubah budget ${row.name}, terpakai ${formatRupiah(row.spent)} dari ${formatRupiah(row.budget)}, ${statusText(row)}`}
+                  accessibilityState={{ expanded: editing === row.categoryId }}
+                  onPress={() => toggleEdit(row.categoryId)}
+                  style={[surface(t, over ? t.peach : undefined), { padding: spacing.lg }]}
+                >
+                  <BudgetBar {...row} onTile={over} />
+                </Tappable>
+                {/* Pengedit di kartu putih sendiri, agar teksnya terbaca di bawah kartu peach. */}
+                {editing === row.categoryId && <Card>{editor(row.categoryId, row.name, row.budgetId)}</Card>}
+              </View>
+            );
+          })}
+        </View>
       )}
       {unset.length > 0 && (
         <Section title="Belum diatur">
           {unset.map((c, i) => (
-            <View key={c.id} style={divider(i)}>
+            <View key={c.id} style={[{ gap: spacing.sm }, divider(i)]}>
               <Tappable
                 accessibilityLabel={`Atur budget ${c.name}`}
                 onPress={() => toggleEdit(c.id)}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }}
               >
                 <Body style={{ fontWeight: '600' }}>{c.name}</Body>
                 <Body style={{ fontWeight: '600' }}>Atur</Body>
@@ -224,7 +237,7 @@ export default function BudgetScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
-          <H1 style={{ paddingLeft: spacing.inset }}>Budget {periodLabel(period)}</H1>
+          <H1>Budget {periodLabel(period)}</H1>
           <Columns
             left={
               <View style={{ gap: spacing.md }}>

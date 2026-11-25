@@ -4,6 +4,7 @@
  */
 import { simplifyDebts, splitByItems, splitEqual, splitExact, splitPercent, type Shares, type Transfer } from './split';
 import { formatRupiah, parseRupiah } from '@/lib/money';
+import type { Theme } from '@/constants/theme';
 import type { SplitMethod } from '@/types/database';
 
 export interface ExpenseItemInput {
@@ -249,6 +250,13 @@ export function balanceText(amount: number): string {
   if (amount > 0) return `akan menerima ${formatRupiah(amount)}`;
   if (amount < 0) return `harus membayar ${formatRupiah(-amount)}`;
   return 'lunas';
+}
+
+/** Pil saldo Anda di daftar grup. `dot` dan `color` adalah nama token tema (`color` kosong = latar bawaan Pill). */
+export function balancePill(amount: number): { label: string; dot: keyof Theme; color?: keyof Theme } {
+  if (amount > 0) return { label: `Anda menerima ${formatRupiah(amount)}`, dot: 'income' };
+  if (amount < 0) return { label: `Anda membayar ${formatRupiah(-amount)}`, dot: 'expense', color: 'peach' };
+  return { label: 'Lunas', dot: 'aqua' };
 }
 
 const RPC_MESSAGES: Record<string, string> = {

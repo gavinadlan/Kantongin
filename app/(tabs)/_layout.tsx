@@ -1,10 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import { ActivityIndicator, ColorValue, View } from 'react-native';
+import { AddTransactionButton } from '@/components/AddTransactionButton';
 import { HeaderBack } from '@/components/HeaderBack';
 import { Sidebar } from '@/components/Sidebar';
+import { TabBar } from '@/components/TabBar';
 import { ShellContext } from '@/components/ui';
-import { font, useBreakpoint, useTheme } from '@/constants/theme';
+import { font, spacing, useBreakpoint, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
@@ -33,25 +35,29 @@ export default function TabsLayout() {
     <ShellContext.Provider value={expanded}>
       <Tabs
         backBehavior="history"
-        tabBar={expanded ? (props) => <Sidebar {...props} /> : undefined}
+        tabBar={(props) => (expanded ? <Sidebar {...props} /> : <TabBar {...props} />)}
         screenOptions={{
           tabBarPosition: expanded ? 'left' : 'bottom',
-          tabBarActiveTintColor: t.text,
-          tabBarInactiveTintColor: t.muted,
-          tabBarLabelStyle: { ...font('medium'), fontSize: 11 },
-          tabBarStyle: { backgroundColor: t.bg, borderTopColor: t.border },
           headerStyle: { backgroundColor: t.bg },
           headerShadowVisible: false,
           headerTintColor: t.text,
-          headerTitleStyle: { ...font('display'), fontSize: 18 },
+          headerTitleStyle: { ...font('displayBold'), fontSize: 20 },
         }}
       >
         <Tabs.Screen name="index" options={{ title: 'Beranda', headerShown: false, tabBarIcon: icon('home') }} />
-        <Tabs.Screen name="transactions" options={{ title: 'Transaksi', tabBarIcon: icon('list') }} />
         {/* Layar lebar: judul sudah ada di isi (H1) dan nama menu di sidebar. */}
+        <Tabs.Screen
+          name="transactions"
+          options={{
+            title: 'Transaksi',
+            headerShown: !expanded,
+            headerRight: () => <AddTransactionButton style={{ marginRight: spacing.lg }} />,
+            tabBarIcon: icon('list'),
+          }}
+        />
         <Tabs.Screen name="groups" options={{ title: 'Patungan', headerShown: !expanded, tabBarIcon: icon('users') }} />
-        <Tabs.Screen name="insights" options={{ title: 'Insight', tabBarIcon: icon('bar-chart-2') }} />
-        <Tabs.Screen name="settings" options={{ title: 'Pengaturan', tabBarIcon: icon('settings') }} />
+        <Tabs.Screen name="insights" options={{ title: 'Insight', headerShown: !expanded, tabBarIcon: icon('bar-chart-2') }} />
+        <Tabs.Screen name="settings" options={{ title: 'Pengaturan', headerShown: !expanded, tabBarIcon: icon('settings') }} />
         {/* Layar detail di dalam shell, tersembunyi dari tab bar: sidebar tetap tampil di expanded, tab bawah di compact.
             Di expanded judul ada di isi dan navigasi di sidebar, jadi header disembunyikan. */}
         <Tabs.Screen

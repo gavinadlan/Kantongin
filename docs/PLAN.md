@@ -20,7 +20,8 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Tautkan tamu ke akun (A10).
 - Migrasi `0001`–`0007` sudah dijalankan pengguna di Supabase (`0005` scan struk, `0006` pengerasan patungan A9, `0007` tautkan tamu A10).
 - Belum ada: scan struk, rilis beta, mode offline, insight.
-- Berikutnya: Fase B, lalu Fase R (lihat "Urutan baru" setelah Fase D).
+- Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
+- Berikutnya: Fase UI4 (desain), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -316,6 +317,86 @@ Hanya tampilan. Akar masalah: `Screen` di expanded selalu rata kiri, padahal lay
 
 ---
 
+# Fase UI4: Desain "kartun tegas"
+
+**Tujuan**: semua layar memakai gaya baru dari contoh desain pengguna: kartu warna cerah, garis tepi tinta tebal, bayangan keras
+bergeser ke kanan bawah, sudut membulat besar, tab bawah dengan pil kuning. Aturan lengkap ada di `docs/DESIGN.md`. Contoh desain
+dari pengguna ada di `docs/design-ref/contoh-1-*.jpg` dan `contoh-2-*.jpg`. Beranda yang sudah jadi ada di
+`docs/design-ref/kantongin-beranda-hp.png`. **Lihat ketiga gambar itu sebelum mulai.**
+
+**Aturan fase ini**
+- Tiru **gaya** contohnya, bukan isinya. Logo, nama, dan teks tetap Kantongin. Jangan menyalin merek atau ikon dari contoh, dan
+  logo tidak diberi garis tepi atau bayangan (`assets/brand/BRAND.md`).
+- Pakai komponen yang sudah ada di `src/components/ui.tsx`: `Card` (prop `color`), `HeroCard`, `Section`, `Tile`, `IconBadge`, `Pill`,
+  `Button` (`primary`/`ghost`/`text`), `Chip`, `Input`, `ProgressBar`, `surface()`, `hardShadow()`. Warna diambil dari `useTheme()`
+  (`yellow`, `aqua`, `mint`, `sky`, `peach`, `heroBg`, `onTile`, ...). **Jangan menulis kode warna hex di layar.** Bila butuh
+  komponen baru yang dipakai di dua layar atau lebih, taruh di `ui.tsx`.
+- Teks di atas kartu berwarna selalu `t.onTile` (juga di mode gelap); teks putih hanya di atas `heroBg`.
+- Tidak boleh ada perubahan logika data, API, atau SQL. Ini fase tampilan saja. Hitungan baru (pengelompokan, ringkasan) ditaruh
+  sebagai fungsi murni di `logic.ts` atau `src/lib/` dan diberi unit test.
+- Setiap langkah: cek di web pada lebar 390 dan 1280, mode terang dan gelap (`npx expo start -c`, tekan w). Pastikan tidak ada angka
+  terpotong atau teks bertumpuk.
+- Catatan dari pengguna: `node_modules` diinstal di Mac. Bila `npm test` gagal dengan "Cannot find native binding", itu karena
+  binary platform lain, bukan bug kode.
+
+## UI4-1. Fondasi dan Beranda (selesai)
+- [x] Token di `theme.ts` (`outline`, `shadow`, warna kartu, `strokeWidth`, radius baru, Poppins 700), komponen di `ui.tsx` diperbarui.
+- [x] Tab bawah `src/components/TabBar.tsx` (pil kuning), sidebar memakai pil yang sama.
+- [x] Beranda: kartu sapaan (`greetingFor`, `firstName`, `formatDateLong` + test), kartu sisa budget, 2 × 2 `Tile`, `Section`.
+
+## UI4-2. Transaksi (`app/(tabs)/transactions.tsx`)
+- [x] Kelompokkan per tanggal ("Hari ini", "Kemarin", lalu "Senin, 23 November"). Pengelompokan berupa fungsi murni + test.
+  Tiap kelompok = judul kecil + satu `Card` putih berisi baris-baris dengan pemisah garis tipis (`t.border`).
+- [x] Baris: `IconBadge` kategori di kiri (latar `mint` untuk pemasukan, `peach` untuk pengeluaran; ikon Feather dipetakan dari nama
+  kategori, cadangan `tag`), nama kategori + catatan/dompet di bawahnya, jumlah di kanan (pemasukan `t.income` dengan "+").
+- [x] Di atas daftar: dua `Tile` kecil sebaris (Pemasukan mint, Pengeluaran kuning) untuk bulan ini, dan chip filter Semua /
+  Pengeluaran / Pemasukan (filter di sisi aplikasi).
+- [x] Konfirmasi hapus tetap di dalam halaman (bukan `Alert`), tampil di dalam kartu baris itu.
+- [x] Layar kosong: `Card` warna `mint` + kalimat ajakan + tombol Catat transaksi.
+
+## UI4-3. Patungan: daftar grup (`app/(tabs)/groups.tsx`)
+- [x] Tiap grup = `Card` bertepi tebal yang bisa diketuk. Di kiri, kotak inisial grup (warna bergilir `yellow`/`aqua`/`sky`/`mint`
+  berdasarkan urutan, bukan acak). Di kanan, nama grup, jumlah anggota, dan `Pill` saldo Anda di grup itu (bila datanya sudah ada
+  di query; jangan menambah query baru di fase ini).
+- [x] Kartu ajakan di atas: `Card` warna `sky` dengan judul "Bagi tagihan bareng teman", tombol Buat grup (primary) dan
+  Gabung dengan kode (ghost). Form buat/gabung tetap seperti sekarang, hanya ikut komponen baru.
+- [x] Sisa UI4-3: jumlah anggota dan `Pill` saldo Anda per grup, tanpa migrasi. **Pengecualian khusus** dari aturan "tanpa perubahan
+  API/query baru" fase ini, atas keputusan pengguna (2026-11-25): `useGroups` memuat `group_members(count)` (`memberCount`);
+  `useMyGroupBalances` memuat saldo semua grup dengan dua query; label dan warna di `balancePill` (+ test). Realtime dan mutasi grup
+  memuat ulang keduanya (`refreshGroup`); daftar grup juga memuat ulang setiap kali mendapat fokus (`useFocusEffect`).
+
+## UI4-4. Detail grup (`app/(tabs)/group/[id].tsx`, `src/features/groups/GroupCards.tsx`)
+- [x] `BalanceHero`: latar berwarna sesuai saldo: `mint` bila akan menerima, `peach` bila harus membayar, `sky` bila lunas. Teks `onTile`.
+- [x] Saran pelunasan: tiap transfer satu baris di dalam `Section`, "A membayar B" + jumlah besar + tombol Tandai lunas (ghost, kecil).
+- [x] Anggota: avatar bulat berinisial (warna bergilir seperti UI4-3) + nama; tamu diberi `Pill` "Tamu".
+- [x] Undang teman: kode undangan besar di `Card` warna `yellow` + tombol Bagikan.
+
+## UI4-5. Budget (`app/(tabs)/budget.tsx`)
+- [x] Baris kategori "Sudah diatur" menjadi kartu kecil per kategori: nama, jumlah terpakai, `ProgressBar` 12 px, status. Latar kartu
+  `peach` bila terlampaui, putih bila tidak. Pengedit tetap terbuka di bawah baris terpilih.
+- [x] "Belum diatur" tetap daftar ringkas di satu `Section`, dengan tombol teks Atur.
+
+## UI4-6. Form (`app/transaction/new.tsx`, `app/group/new-expense.tsx`, `src/components/FormScreen.tsx`)
+- [x] Pilihan Pengeluaran/Pemasukan menjadi segmen besar dua tombol (yang terpilih: kuning bertepi tebal), bukan chip kecil.
+- [x] Isian jumlah dibuat besar (Poppins 700, 32 px) di dalam `Card` putih, dengan "Rp" kecil di depannya.
+- [x] Dompet dan kategori tetap `Chip`. Tombol Simpan `primary` lebar penuh di bawah. Pratinjau porsi patungan tampil di `Card` `mint`.
+
+## UI4-7. Login, gabung grup, Pengaturan, Insight
+- [x] Login (`app/(auth)/login.tsx`): latar `bg`, logo lockup di atas, form di dalam `HeroCard`, pilihan Masuk/Daftar sebagai segmen
+  seperti UI4-6.
+- [x] Gabung grup (`app/group/join/[code].tsx`): kartu `yellow` berisi kode, lalu tombol Gabung.
+- [x] Pengaturan: kartu profil (`IconBadge` user + nama + email) dan daftar menu di `Section`; Keluar = tombol ghost dengan teks merah.
+- [x] Insight: layar "segera hadir" berupa `Card` `sky` dengan `IconBadge` `bar-chart-2` dan satu kalimat.
+
+## UI4-8. Pemeriksaan akhir
+- [x] Cari sisa gaya lama: `hairlineWidth` sebagai tepi kartu, `borderWidth: 1` pada komponen, warna hex di `app/`. Ganti dengan token.
+- [x] Kontras: teks `muted` di atas kartu berwarna diganti `onTileMuted`. Cincin fokus terlihat di semua tombol dan chip.
+- [x] Perbarui `docs/DESIGN.md` (bagian layar dan "Belum") dan README "Status", lalu centang kotak di fase ini.
+- [ ] **[BERHENTI: pengguna]** Minta pengguna mengecek di HP (Expo Go) mode terang dan gelap: bayangan kartu tampil di Android dan
+  iOS, tab bawah tidak tertutup gestur bar, tidak ada angka terpotong. Tunggu konfirmasi.
+
+---
+
 # Fase B: Scan struk
 
 **Tujuan**: foto struk → Edge Function memanggil model AI yang bisa membaca gambar → form review terisi → pengguna koreksi dan konfirmasi → transaksi tersimpan.
@@ -577,7 +658,7 @@ pengguna baru tanpa data melihat "Data belum cukup"; test `_shared/insights` lul
 
 # Urutan baru
 
-**B → R → D → C.** Beta dirilis setelah scan struk agar patungan dan scan struk dipakai orang nyata lebih dulu, sementara insight
+**UI4 → B → R → D → C.** UI4 (desain) dikerjakan dulu atas permintaan pengguna (2026-11-25). Beta dirilis setelah scan struk agar patungan dan scan struk dipakai orang nyata lebih dulu, sementara insight
 butuh beberapa bulan data dan mode offline paling banyak mengubah lapisan data.
 - Fase F dan G belum masuk urutan; jadwalnya diputuskan nanti.
 - Nomor migrasi di C1 dan D1 ditulis dengan urutan lama. Saat fase itu dikerjakan, pakai nomor kosong berikutnya dan perbarui judul langkahnya.

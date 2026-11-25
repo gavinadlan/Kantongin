@@ -1,16 +1,17 @@
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandMark } from '@/components/BrandMark';
-import { Body, Button, Columns, EmptyState, HeroCard, Money, ProgressBar, Row, Screen, Section } from '@/components/ui';
-import { spacing, useBreakpoint, useTheme } from '@/constants/theme';
+import { Body, Button, Card, Columns, EmptyState, HeroCard, Heading, Money, Pill, ProgressBar, Row, Screen, Section, Tile } from '@/components/ui';
+import { font, radius, spacing, strokeWidth, useBreakpoint, useTheme } from '@/constants/theme';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { useBudgets } from '@/features/budgets/api';
 import { BudgetBar, levelColor } from '@/features/budgets/BudgetBar';
 import { buildBudgetRows, expenseByCategory, totalsOf } from '@/features/budgets/logic';
 import { summarize, useCategories, useTransactions } from '@/features/transactions/api';
 import { useCreateWallet, useWallets } from '@/features/wallets/api';
-import { periodFor, periodLabel } from '@/lib/date';
+import { firstName, formatDateLong, greetingFor, periodFor, periodLabel } from '@/lib/date';
 import { formatRupiah } from '@/lib/money';
 
 export default function Dashboard() {
@@ -18,7 +19,10 @@ export default function Dashboard() {
   const bp = useBreakpoint();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const period = useMemo(() => periodFor(new Date()), []);
+  const now = useMemo(() => new Date(), []);
+  const period = useMemo(() => periodFor(now), [now]);
+  const { session } = useAuth();
+  const name = firstName(session?.user.user_metadata?.full_name);
   const wallets = useWallets();
   const txns = useTransactions(period.start, period.end);
   const categories = useCategories();
@@ -49,7 +53,7 @@ export default function Dashboard() {
   const over = budgetTotals.remaining < 0;
 
   const hero = (
-    <HeroCard coin={!hasBudget} style={{ gap: spacing.md }}>
+    <HeroCard style={{ gap: spacing.md }}>
       {hasBudget ? (
         <>
           <Body muted>{over ? `Budget ${periodLabel(period)} terlampaui` : `Sisa budget ${periodLabel(period)}`}</Body>
@@ -82,18 +86,109 @@ export default function Dashboard() {
     </HeroCard>
   );
 
+  const budgetPill = !hasBudget ? (
+    <Pill label="Atur budget" dot={t.yellow} onPress={() => router.push('/budget')} />
+  ) : budgetTotals.level === 'over' ? (
+    <Pill label="Budget terlampaui" dot={t.expense} color={t.peach} onPress={() => router.push('/budget')} />
+  ) : budgetTotals.level === 'warning' ? (
+    <Pill label="Budget hampir habis" dot={t.warn} color={t.peach} onPress={() => router.push('/budget')} />
+  ) : (
+    <Pill label="Budget aman" dot={t.aqua} />
+  );
+
+  // Kartu sapaan: tanggal, "Selamat siang, <nama>", logo, dan pil status bulan ini.
+  const greeting = (
+    <Card color={t.heroBg} style={{ padding: spacing.inset, gap: spacing.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <View style={{ flex: 1, gap: spacing.xs }}>
+          <Text style={[{ color: t.onHeroMuted, fontSize: 14, lineHeight: 20 }, font('medium')]}>{formatDateLong(now)}</Text>
+          <Text accessibilityRole="header" style={[{ color: t.onHero, fontSize: 26, lineHeight: 32, letterSpacing: -0.4 }, font('displayBold')]}>
+            {greetingFor(now)}
+            {name ? `, ${name}` : ''}
+          </Text>
+        </View>
+        <View
+          style={{
+            backgroundColor: t.badge,
+            borderRadius: radius.lg,
+            borderWidth: strokeWidth,
+            borderColor: t.onTile,
+          }}
+        >
+          <BrandMark variant="symbol" size={44} />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Pill label={`${(txns.data ?? []).length} transaksi bulan ini`} dot={t.aqua} onPress={() => router.push('/transactions')} />
+        {budgetPill}
+      </View>
+    </Card>
+  );
+
+  const tiles = (
+    <View style={{ gap: spacing.md }}>
+      <Heading>{periodLabel(period)}</Heading>
+      <View style={{ flexDirection: 'row', gap: spacing.lg }}>
+        <Tile
+          style={{ flex: 1 }}
+          color={t.mint}
+          icon="arrow-down-left"
+          title="Pemasukan"
+          value={<Money value={sum.income} size={22} color={t.onTile} fit />}
+          hint="masuk bulan ini"
+        />
+        <Tile
+          style={{ flex: 1 }}
+          color={t.yellow}
+          icon="arrow-up-right"
+          title="Pengeluaran"
+          value={<Money value={sum.expense} size={22} color={t.onTile} fit />}
+          hint="keluar bulan ini"
+        />
+      </View>
+      <View style={{ flexDirection: 'row', gap: spacing.lg }}>
+        {hasBudget ? (
+          <Tile
+            style={{ flex: 1 }}
+            color={t.sky}
+            icon="credit-card"
+            title="Total saldo"
+            value={<Money value={total} size={22} color={t.onTile} fit />}
+            hint={`${(wallets.data ?? []).length} dompet`}
+          />
+        ) : (
+          <Tile
+            style={{ flex: 1 }}
+            color={t.sky}
+            icon="pie-chart"
+            title="Budget"
+            value="Belum diatur"
+            hint="Ketuk untuk mengatur"
+            onPress={() => router.push('/budget')}
+          />
+        )}
+        <Tile
+          style={{ flex: 1 }}
+          color={t.aqua}
+          icon="list"
+          title="Transaksi"
+          value={String((txns.data ?? []).length)}
+          hint="Lihat semua"
+          onPress={() => router.push('/transactions')}
+        />
+      </View>
+    </View>
+  );
+
   const details = (
     <>
+      {tiles}
+
       <Section title="Dompet">
         {(wallets.data ?? []).map((w) => (
           <Row key={w.id} label={w.name} value={formatRupiah(w.balance)} />
         ))}
         {hasBudget && (wallets.data ?? []).length > 1 && <Row label="Total" value={formatRupiah(total)} />}
-      </Section>
-
-      <Section title={periodLabel(period)}>
-        <Row label="Pemasukan" value={formatRupiah(sum.income)} valueColor={t.income} />
-        <Row label="Pengeluaran" value={formatRupiah(sum.expense)} valueColor={t.expense} />
       </Section>
 
       <Section title="Pengeluaran terbesar">
@@ -121,20 +216,14 @@ export default function Dashboard() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: bp === 'compact' ? spacing.lg : spacing.xl,
-          paddingTop: insets.top + (bp === 'expanded' ? spacing.xxxl : spacing.md),
+          paddingTop: insets.top + (bp === 'expanded' ? spacing.xxxl : spacing.lg),
           paddingBottom: spacing.xxxl,
           gap: spacing.xl,
         }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        {/* Di layar lebar logo ada di sidebar; di layar kecil logo kecil di kolom isi, sejajar tepi kiri teks. */}
-        {bp !== 'expanded' && (
-          <View style={{ paddingLeft: spacing.inset }}>
-            <BrandMark size={112} flushStart />
-          </View>
-        )}
         {wallets.isSuccess && wallets.data.length === 0 ? (
-          <HeroCard coin>
+          <HeroCard>
             <EmptyState
               title="Mulai dengan satu dompet."
               hint="Dompet menyimpan saldo, misalnya tunai, rekening bank, atau e-wallet."
@@ -142,7 +231,15 @@ export default function Dashboard() {
             />
           </HeroCard>
         ) : (
-          <Columns left={hero} right={details} />
+          <Columns
+            left={
+              <>
+                {greeting}
+                {hero}
+              </>
+            }
+            right={details}
+          />
         )}
       </ScrollView>
     </Screen>

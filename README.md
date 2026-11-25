@@ -21,7 +21,8 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Migrasi tautkan tamu ke akun (`0007_claim_guest.sql`: gabungkan tamu dengan akunnya, utang dan porsi ikut pindah; uji: `supabase/tests/claim_guest.sql`) | Siap (dijalankan pengguna) |
 | Migrasi pengerasan patungan (`0006_group_hardening.sql`: pengeluaran dan pelunasan hanya lewat fungsi, cegah pelunasan ganda; uji: `supabase/tests/group_hardening.sql`) | Siap (sudah dijalankan) |
 | Patungan: API + realtime (`src/features/groups/api.ts`), daftar/buat/gabung grup, kode undangan + Bagikan, tautan `group/join/<kode>`, detail grup (anggota, tamu, tautkan tamu ke akun, pengeluaran, saldo, Tandai lunas), form pengeluaran bersama (rata, persen, nominal), form pengeluaran bersama per item (pajak, service, diskon), hapus pengeluaran (ketuk pengeluaran, lalu konfirmasi), batalkan pelunasan (ketuk riwayat pelunasan, lalu konfirmasi) | Siap + unit test |
-| Identitas visual dan responsif (logo, warna, Poppins + Inter, ikon Feather, ikon PWA, sidebar di layar lebar, dua kolom, form dan login di tengah, layar Budget baru; `docs/DESIGN.md`) | Siap; detail grup dan daftar Budget berisi data perlu dicek visual; logo berwarna mode gelap tertunda |
+| Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
+| Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
 | Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 

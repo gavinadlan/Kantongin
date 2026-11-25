@@ -1,9 +1,9 @@
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { FormScreen } from '@/components/FormScreen';
-import { Body, Button, Chip, FieldRow, Input, Label, Screen } from '@/components/ui';
+import { AmountInput, Body, Button, Card, Chip, FieldRow, Heading, Input, Label, Screen, Tappable } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -179,17 +179,7 @@ function NewSharedExpense() {
       </View>
 
       {!byItem && (
-        <View>
-          <Label>Jumlah (Rp)</Label>
-          <Input
-            value={formatAmountInput(total)}
-            onChangeText={setAmountText}
-            onSubmitEditing={submit}
-            placeholder="0"
-            keyboardType="number-pad"
-            style={{ fontSize: 28, fontWeight: '700' }}
-          />
-        </View>
+        <AmountInput label="Jumlah" value={total} onChangeText={setAmountText} onSubmitEditing={submit} />
       )}
 
       <View>
@@ -230,7 +220,7 @@ function NewSharedExpense() {
               style={{
                 gap: spacing.sm,
                 paddingTop: i ? spacing.md : 0,
-                borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
+                borderTopWidth: i ? 1 : 0,
                 borderColor: t.border,
               }}
             >
@@ -269,14 +259,13 @@ function NewSharedExpense() {
                 ))}
               </View>
               {items.length > 1 && (
-                <Pressable
-                  accessibilityRole="button"
+                <Tappable
                   accessibilityLabel={`Hapus item ${i + 1}`}
                   onPress={() => setItems((prev) => prev.filter((x) => x.key !== it.key))}
-                  style={{ alignSelf: 'flex-start' }}
+                  style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
                 >
                   <Body style={{ color: t.expense, fontSize: 13 }}>Hapus item</Body>
-                </Pressable>
+                </Tappable>
               )}
             </View>
           ))}
@@ -289,11 +278,11 @@ function NewSharedExpense() {
         </View>
       )}
 
-      <View style={{ gap: spacing.sm }}>
-        <Label>Porsi tiap orang</Label>
+      <Card color={t.mint} style={{ gap: spacing.sm }}>
+        <Heading style={{ color: t.onTile, fontSize: 16, lineHeight: 22, letterSpacing: 0 }}>Porsi tiap orang</Heading>
         {rows.map((m) => (
           <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Body style={{ flex: 1 }}>{nameOf(m.id)}</Body>
+            <Body style={{ flex: 1, color: t.onTile }}>{nameOf(m.id)}</Body>
             {method === 'percent' && (
               <Input
                 accessibilityLabel={`Persen ${nameOf(m.id)}`}
@@ -314,7 +303,7 @@ function NewSharedExpense() {
                 style={{ width: 140, paddingVertical: 8 }}
               />
             ) : (
-              <Body style={{ minWidth: 96, textAlign: 'right', fontWeight: '600' }}>
+              <Body style={{ minWidth: 96, textAlign: 'right', fontWeight: '600', color: t.onTile }}>
                 {preview ? formatRupiah(preview.shares[m.id] ?? 0) : '-'}
               </Body>
             )}
@@ -322,15 +311,15 @@ function NewSharedExpense() {
         ))}
         {byItem && preview && (
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Body style={{ flex: 1, fontWeight: '700' }}>Total tagihan</Body>
-            <Body style={{ fontWeight: '700' }}>{formatRupiah(preview.total)}</Body>
+            <Body style={{ flex: 1, fontWeight: '700', color: t.onTile }}>Total tagihan</Body>
+            <Body style={{ fontWeight: '700', color: t.onTile }}>{formatRupiah(preview.total)}</Body>
           </View>
         )}
         {!ready && (
-          <Body muted>{byItem ? 'Isi harga item untuk melihat porsi tiap orang.' : 'Isi jumlah untuk melihat porsi tiap orang.'}</Body>
+          <Body style={{ color: t.onTileMuted }}>{byItem ? 'Isi harga item untuk melihat porsi tiap orang.' : 'Isi jumlah untuk melihat porsi tiap orang.'}</Body>
         )}
-        {previewError && <Body style={{ color: t.expense }}>{previewError}</Body>}
-      </View>
+        {previewError && <Body style={{ color: t.onTile, fontWeight: '600' }}>{previewError}</Body>}
+      </Card>
 
       {preview && !title.trim() && <Body muted>Isi judul untuk menyimpan.</Body>}
       {error && <Body style={{ color: t.expense }}>{error}</Body>}

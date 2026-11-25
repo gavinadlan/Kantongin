@@ -76,7 +76,7 @@ function GroupDetail() {
 
   return (
     <Screen wide>
-      <Tabs.Screen options={{ title: group.name }} />
+      <Tabs.Screen options={{ title: group.name, headerTitleContainerStyle: { flexShrink: 1, minWidth: 0 } }} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={{
@@ -88,7 +88,7 @@ function GroupDetail() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Di layar lebar header disembunyikan (navigasi di sidebar), jadi nama grup tampil di isi. */}
-          {bp === 'expanded' && <H1 style={{ paddingLeft: spacing.inset }}>{group.name}</H1>}
+          {bp === 'expanded' && <H1>{group.name}</H1>}
           {errorBox}
           {loading && <Body muted>Memuat...</Body>}
           <Columns

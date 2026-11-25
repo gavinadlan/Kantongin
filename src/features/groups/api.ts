@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { useEffect } from 'react';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { supabase } from '@/lib/supabase';
 import { fromDb } from '@/lib/money';
 import type { ExpenseSplit, Group, GroupMember, SharedExpense, Settlement } from '@/types/database';
@@ -18,6 +19,17 @@ export type SharedExpenseRecord = Omit<SharedExpense, 'total_amount' | 'tax' | '
 // Semua query satu grup diawali ['group', groupId] agar bisa di-invalidate sekaligus (lihat useGroupRealtime).
 const groupKey = (groupId: string, part: string) => ['group', groupId, part];
 
+/**
+ * Muat ulang daftar grup (jumlah anggota) dan saldo Anda, keduanya berawalan ['groups']; dengan `groupId`, juga semua
+ * query grup itu.
+ */
+export function refreshGroup(qc: QueryClient, groupId?: string) {
+  return Promise.all([
+    groupId ? qc.invalidateQueries({ queryKey: ['group', groupId] }) : null,
+    qc.invalidateQueries({ queryKey: ['groups'] }),
+  ]);
+}
+
 /** UPDATE yang tidak mengenai baris: RLS menolak, atau data sudah berubah di perangkat lain. */
 const NO_ROWS = 'Anda tidak punya izin atau data sudah berubah. Muat ulang lalu coba lagi.';
 
@@ -26,13 +38,45 @@ function fail(error: unknown, fallback?: string): never {
   throw new Error(groupErrorMessage(error, fallback));
 }
 
+/** `memberCount`: anggota termasuk tamu. */
+export type GroupRecord = Group & { memberCount: number };
+
 export function useGroups() {
   return useQuery({
     queryKey: ['groups'],
-    queryFn: async (): Promise<Group[]> => {
-      const { data, error } = await supabase.from('groups').select('*').order('created_at', { ascending: false });
+    queryFn: async (): Promise<GroupRecord[]> => {
+      const { data, error } = await supabase
+        .from('groups')
+        .select('*, group_members(count)')
+        .order('created_at', { ascending: false });
       if (error) fail(error, 'Gagal memuat grup.');
-      return data as Group[];
+      return (data as Array<Group & { group_members: Array<{ count: number }> }>).map(({ group_members, ...group }) => ({
+        ...group,
+        memberCount: group_members[0]?.count ?? 0,
+      }));
+    },
+  });
+}
+
+/** Saldo bersih Anda per grup (groupId -> rupiah; positif = akan menerima). Dua query untuk semua grup. */
+export function useMyGroupBalances() {
+  const userId = useAuth().session?.user.id;
+  return useQuery({
+    enabled: !!userId,
+    queryKey: ['groups', 'my-balances', userId],
+    queryFn: async (): Promise<Record<string, number>> => {
+      const mine = await supabase.from('group_members').select('id').eq('user_id', userId);
+      if (mine.error) fail(mine.error, 'Gagal memuat saldo.');
+      const ids = (mine.data as Array<{ id: string }>).map((m) => m.id);
+      if (ids.length === 0) return {};
+      const { data, error } = await supabase
+        .from('group_member_balances')
+        .select('group_id, net_balance')
+        .in('member_id', ids);
+      if (error) fail(error, 'Gagal memuat saldo.');
+      return Object.fromEntries(
+        (data as Array<{ group_id: string; net_balance: number | string }>).map((b) => [b.group_id, fromDb(b.net_balance)]),
+      );
     },
   });
 }
@@ -96,7 +140,7 @@ export function useAddGuest() {
       const { error } = await supabase.from('group_members').insert({ group_id: input.groupId, guest_name: input.name.trim() });
       if (error) fail(error, 'Gagal menambah tamu.');
     },
-    onSuccess: (_d, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSuccess: (_d, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -138,7 +182,7 @@ export function useCreateSharedExpense() {
       if (error) fail(error, 'Gagal menyimpan pengeluaran.');
       return data as string;
     },
-    onSuccess: (_d, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSuccess: (_d, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -155,7 +199,7 @@ export function useDeleteSharedExpense() {
       if (error) fail(error, 'Gagal menghapus pengeluaran. Periksa koneksi lalu coba lagi.');
       if (!data?.length) throw new Error(NO_ROWS);
     },
-    onSuccess: (_d, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSuccess: (_d, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -198,7 +242,7 @@ export function useCreateSettlement() {
       if (error) fail(error, 'Gagal mencatat pelunasan. Periksa koneksi lalu coba lagi.');
     },
     // Juga saat gagal: already_settled berarti saldo di layar sudah usang.
-    onSettled: (_d, _e, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSettled: (_d, _e, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -234,7 +278,7 @@ export function useCancelSettlement() {
       if (error) fail(error, 'Gagal membatalkan pelunasan. Periksa koneksi lalu coba lagi.');
       if (!data?.length) throw new Error(NO_ROWS);
     },
-    onSuccess: (_d, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSuccess: (_d, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -254,7 +298,7 @@ export function useClaimGuest() {
       if (error) fail(error, 'Gagal menautkan tamu. Periksa koneksi lalu coba lagi.');
     },
     // Anggota, saldo, pengeluaran, dan pelunasan semuanya berubah; muat ulang juga bila gagal (data mungkin usang).
-    onSettled: (_d, _e, input) => qc.invalidateQueries({ queryKey: ['group', input.groupId] }),
+    onSettled: (_d, _e, input) => refreshGroup(qc, input.groupId),
   });
 }
 
@@ -266,7 +310,7 @@ export function useGroupRealtime(groupId: string | undefined) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!groupId) return;
-    const refresh = () => qc.invalidateQueries({ queryKey: ['group', groupId] });
+    const refresh = () => refreshGroup(qc, groupId);
     // Nama unik per mount: realtime-js mengembalikan channel lama bila namanya sama, dan .on() setelah
     // subscribe melempar error (mis. saat halaman grup dibuka lagi sebelum channel lama selesai dilepas).
     const channel = supabase.channel(`group:${groupId}:${Crypto.randomUUID()}`);

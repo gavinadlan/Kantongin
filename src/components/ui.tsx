@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -16,26 +17,57 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { formatRupiah } from '@/lib/money';
+import { formatAmountInput, formatRupiah } from '@/lib/money';
 import {
   bodyRoleFor,
   font,
   layout,
   radius,
   spacing,
+  strokeWidth,
   Theme,
   useBreakpoint,
   useReducedMotion,
   useTheme,
 } from '@/constants/theme';
 
-// Komponen dasar. Arah desain: docs/DESIGN.md (tanpa bayangan dan gradasi, radius sesuai tingkat,
-// tosca hanya untuk progres utama dan cincin fokus).
+// Komponen dasar. Arah desain: docs/DESIGN.md (garis tepi tebal, bayangan keras tanpa blur, kartu warna cerah,
+// tanpa gradasi; aksen biru hanya untuk progres utama dan cincin fokus).
 
-/** Cincin fokus keyboard di web (2 px tosca, >= 3:1 di kertas dan lembar). */
-function focusRing(focused: boolean | undefined, t: Theme): ViewStyle | null {
-  if (!focused || Platform.OS !== 'web') return null;
-  return { outlineStyle: 'solid', outlineWidth: 2, outlineColor: t.accent, outlineOffset: 2 };
+/**
+ * Warna cincin fokus di dalam kartu berwarna (diisi Card/HeroCard). Aksen biru hanya >= 3:1 di latar layar dan kartu putih;
+ * di atas kartu berwarna dipakai tinta, di atas kartu sapaan putih.
+ */
+const RingContext = createContext<string | null>(null);
+
+function useFocusRing() {
+  const t = useTheme();
+  const ring = useContext(RingContext) ?? t.accent;
+  /** Cincin fokus keyboard di web (2 px). */
+  return (focused: boolean | undefined): ViewStyle | null =>
+    focused && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 2, outlineColor: ring, outlineOffset: 2 } : null;
+}
+
+function RingScope({ color, children }: { color?: string; children: ReactNode }) {
+  const t = useTheme();
+  if (!color || color === t.card) return <>{children}</>;
+  return <RingContext.Provider value={color === t.heroBg ? t.onHero : t.onTile}>{children}</RingContext.Provider>;
+}
+
+/** Bayangan keras bergeser ke kanan bawah, tanpa blur (`boxShadow`, didukung native arsitektur baru dan web). */
+export function hardShadow(t: Theme, offset = 4): ViewStyle {
+  return { boxShadow: `${offset}px ${offset}px 0px 0px ${t.shadow}` } as ViewStyle;
+}
+
+/** Permukaan kartu: latar, garis tepi tebal, radius, bayangan keras. */
+export function surface(t: Theme, background?: string, offset = 4, r: number = radius.lg): ViewStyle {
+  return {
+    backgroundColor: background ?? t.card,
+    borderRadius: r,
+    borderWidth: strokeWidth,
+    borderColor: t.outline,
+    ...hardShadow(t, offset),
+  };
 }
 
 /**
@@ -43,12 +75,12 @@ function focusRing(focused: boolean | undefined, t: Theme): ViewStyle | null {
  * dan cincin fokus. Dipakai Button, Chip, dan Tappable.
  */
 function usePressStyle() {
-  const t = useTheme();
+  const ring = useFocusRing();
   const reduce = useReducedMotion();
   return (state: unknown): StyleProp<ViewStyle> => {
     const s = state as { pressed: boolean; focused?: boolean };
     const web = Platform.OS === 'web' && !reduce ? ({ transitionProperty: 'transform, opacity', transitionDuration: '100ms' } as ViewStyle) : null;
-    return [{ opacity: s.pressed ? 0.85 : 1, transform: [{ scale: s.pressed && !reduce ? 0.98 : 1 }] }, web, focusRing(s.focused, t)];
+    return [{ opacity: s.pressed ? 0.85 : 1, transform: [{ scale: s.pressed && !reduce ? 0.98 : 1 }] }, web, ring(s.focused)];
   };
 }
 
@@ -185,69 +217,153 @@ export function Columns({ left, right }: { left: ReactNode; right: ReactNode }) 
   );
 }
 
-/** Kartu datar bertepi garis tipis. Untuk hal utama layar pakai `HeroCard`. */
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Kartu bergaris tepi tebal dengan bayangan keras. `color`: latar kartu (mis. t.mint); teks di atasnya pakai t.onTile. */
+export function Card({ children, style, color }: { children: ReactNode; style?: StyleProp<ViewStyle>; color?: string }) {
+  const t = useTheme();
+  return (
+    <View style={[surface(t, color), { padding: spacing.lg }, style]}>
+      <RingScope color={color}>{children}</RingScope>
+    </View>
+  );
+}
+
+/** Kartu utama layar (satu per layar): lebih lega, radius 24. */
+export function HeroCard({ children, style, color }: { children: ReactNode; style?: StyleProp<ViewStyle>; color?: string }) {
+  const t = useTheme();
+  return (
+    <View style={[surface(t, color, 5, radius.xl), { paddingHorizontal: spacing.inset, paddingVertical: spacing.xl }, style]}>
+      <RingScope color={color}>{children}</RingScope>
+    </View>
+  );
+}
+
+export type IconName = React.ComponentProps<typeof Feather>['name'];
+
+/** Ikon garis di dalam lingkaran bertepi tebal: putih (pojok kartu ringkasan) atau `color` (baris daftar). */
+export function IconBadge({ name, size = 44, color }: { name: IconName; size?: number; color?: string }) {
   const t = useTheme();
   return (
     <View
-      style={[
-        { backgroundColor: t.card, borderRadius: radius.lg, padding: spacing.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border },
-        style,
-      ]}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: color ?? t.badge,
+        borderWidth: strokeWidth,
+        borderColor: t.onTile,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
-      {children}
+      <Feather name={name} size={Math.round(size * 0.45)} color={t.onTile} />
+    </View>
+  );
+}
+
+/** Kotak (grup) atau lingkaran (`round`, anggota) inisial bertepi tebal. Warna bergilir menurut `index` (urutan di daftar). */
+export function InitialBadge({ name, index, size = 48, round }: { name: string; index: number; size?: number; round?: boolean }) {
+  const t = useTheme();
+  const colors = [t.yellow, t.aqua, t.sky, t.mint];
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: round ? size / 2 : radius.md,
+        backgroundColor: colors[index % colors.length],
+        borderWidth: strokeWidth,
+        borderColor: t.onTile,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {/* Array.from: huruf pertama bisa berupa emoji (dua unit kode). */}
+      <Text style={[{ color: t.onTile, fontSize: Math.round(size * 0.45), lineHeight: Math.round(size * 0.6) }, font('displayBold')]}>
+        {(Array.from(name.trim())[0] ?? '?').toUpperCase()}
+      </Text>
     </View>
   );
 }
 
 /**
- * Kartu hero berbentuk balon chat (radius 24 + ekor kecil di kiri bawah, seperti logo). Satu-satunya elemen dekoratif.
- * `coin`: satu titik Kuning Koin di dekat ekor, hanya bila layar tidak punya progres budget.
- * Inset kiri teks = spacing.inset, sama dengan bagian (Section) di bawahnya.
+ * Kartu ringkasan berwarna: judul + ikon di atas, angka besar, keterangan. Teks selalu tinta (`onTile`).
+ * `onPress`: seluruh kartu bisa diketuk.
  */
-export function HeroCard({ children, style, coin }: { children: ReactNode; style?: StyleProp<ViewStyle>; coin?: boolean }) {
+export function Tile({
+  title,
+  value,
+  hint,
+  icon,
+  color,
+  onPress,
+  style,
+}: {
+  title: string;
+  value: ReactNode;
+  hint?: string;
+  icon?: IconName;
+  color: string;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   const t = useTheme();
-  const tail = 18;
-  return (
-    <View style={{ marginBottom: tail / 2 + 2 }}>
-      <View
-        style={[
-          {
-            backgroundColor: t.card,
-            borderRadius: radius.xl,
-            paddingHorizontal: spacing.inset,
-            paddingVertical: spacing.xl,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: t.border,
-          },
-          style,
-        ]}
-      >
-        {children}
+  const body = (
+    <>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.xs }}>
+        <Text style={[{ color: t.onTile, fontSize: 14, lineHeight: 20, flexShrink: 1 }, font('semibold')]}>{title}</Text>
+        {/* 36 dan jarak 12: judul "Pengeluaran" dan ikon muat sebaris di lebar 360. */}
+        {icon ? <IconBadge name={icon} size={36} /> : null}
       </View>
-      {/* Ekor balon: persegi berputar 45 derajat; tepi atasnya tertutup kartu, hanya ujung bawah yang terlihat. */}
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          left: spacing.xl + 4,
-          bottom: -tail / 2 + 1,
-          width: tail,
-          height: tail,
-          backgroundColor: t.card,
-          borderRightWidth: StyleSheet.hairlineWidth,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderColor: t.border,
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
-      {coin ? (
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', left: spacing.xl + tail + 18, bottom: -tail / 2 - 2, width: 8, height: 8, borderRadius: 4, backgroundColor: t.coin }}
-        />
-      ) : null}
-    </View>
+      <View style={{ gap: 2 }}>
+        {typeof value === 'string' ? (
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[{ color: t.onTile, fontSize: 24, lineHeight: 30 }, font('displayBold')]}>
+            {value}
+          </Text>
+        ) : (
+          value
+        )}
+        {hint ? <Text style={[{ color: t.onTileMuted, fontSize: 13, lineHeight: 18 }, font('medium')]}>{hint}</Text> : null}
+      </View>
+    </>
+  );
+  const box: StyleProp<ViewStyle> = [surface(t, color), { padding: spacing.md, gap: spacing.md, justifyContent: 'space-between', minHeight: 132 }, style];
+  if (!onPress) return <View style={box}>{body}</View>;
+  return (
+    <Tappable accessibilityLabel={title} onPress={onPress} style={box}>
+      {body}
+    </Tappable>
+  );
+}
+
+/** Pil status kecil: titik warna + teks, latar putih (atau `color`) bertepi tebal. */
+export function Pill({ label, dot, color, onPress }: { label: string; dot?: string; color?: string; onPress?: () => void }) {
+  const t = useTheme();
+  const box: ViewStyle = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    backgroundColor: color ?? t.badge,
+    borderWidth: strokeWidth,
+    borderColor: t.onTile,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    minHeight: 34,
+  };
+  const body = (
+    <>
+      {dot ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: dot, borderWidth: strokeWidth, borderColor: t.onTile }} /> : null}
+      <Text style={[{ color: t.onTile, fontSize: 14, lineHeight: 20, flexShrink: 1 }, font('semibold')]}>{label}</Text>
+      {onPress ? <Feather name="chevron-right" size={16} color={t.onTile} /> : null}
+    </>
+  );
+  if (!onPress) return <View style={box}>{body}</View>;
+  return (
+    <Tappable accessibilityLabel={label} onPress={onPress} style={box}>
+      {body}
+    </Tappable>
   );
 }
 
@@ -258,7 +374,7 @@ export function Display({ children, style }: { children: ReactNode; style?: Styl
     <Text
       style={[
         { color: t.text, fontSize: 44, lineHeight: 48, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-        font('display'),
+        font('displayBold'),
         style,
       ]}
     >
@@ -271,18 +387,36 @@ export function Display({ children, style }: { children: ReactNode; style?: Styl
  * Jumlah uang: prefiks "Rp" sekitar 55% ukuran dengan bobot lebih ringan, sejajar baseline; digit tabular.
  * `size` 44 untuk angka utama (Poppins), lainnya Inter tebal.
  */
-export function Money({ value, size = 15, color, style }: { value: number; size?: number; color?: string; style?: StyleProp<TextStyle> }) {
+export function Money({
+  value,
+  size = 15,
+  color,
+  style,
+  fit,
+}: {
+  value: number;
+  size?: number;
+  color?: string;
+  style?: StyleProp<TextStyle>;
+  /** Satu baris; di native ukuran mengecil bila tidak muat (kartu ringkasan). */
+  fit?: boolean;
+}) {
   const t = useTheme();
   const text = formatRupiah(value);
   const negative = text.startsWith('-');
   const digits = text.replace(/^-?Rp/, '');
+  // Kartu ringkasan sempit: angka panjang (>= 10 karakter, mis. 12.450.000) dikecilkan, karena web tidak
+  // mendukung adjustsFontSizeToFit.
+  if (fit && digits.length >= 10) size = Math.round(size * 0.82);
   const big = size >= 28;
   return (
     <Text
       accessibilityLabel={text}
+      numberOfLines={fit ? 1 : undefined}
+      adjustsFontSizeToFit={fit}
       style={[
         { color: color ?? t.text, fontSize: size, lineHeight: Math.round(size * (big ? 1.1 : 1.45)), letterSpacing: big ? -1 : 0, fontVariant: ['tabular-nums'] },
-        font(big ? 'display' : 'semibold'),
+        font(big ? 'displayBold' : 'semibold'),
         style,
       ]}
     >
@@ -293,21 +427,21 @@ export function Money({ value, size = 15, color, style }: { value: number; size?
   );
 }
 
-/** Judul layar (28 px). */
+/** Judul layar (30 px, Poppins tebal). */
 export function H1({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   const t = useTheme();
   return (
-    <Text accessibilityRole="header" style={[{ color: t.text, fontSize: 28, lineHeight: 32, letterSpacing: -0.5 }, font('display'), style]}>
+    <Text accessibilityRole="header" style={[{ color: t.text, fontSize: 30, lineHeight: 36, letterSpacing: -0.5 }, font('displayBold'), style]}>
       {children}
     </Text>
   );
 }
 
-/** Judul bagian (18 px). */
+/** Judul bagian (22 px). */
 export function Heading({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   const t = useTheme();
   return (
-    <Text accessibilityRole="header" style={[{ color: t.text, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 }, font('display'), style]}>
+    <Text accessibilityRole="header" style={[{ color: t.text, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 }, font('display'), style]}>
       {children}
     </Text>
   );
@@ -358,6 +492,7 @@ export function Button({
   disabled,
   variant = 'primary',
   danger,
+  small,
 }: {
   title: string;
   onPress: () => void;
@@ -367,6 +502,8 @@ export function Button({
   variant?: 'primary' | 'ghost' | 'text';
   /** Teks merah untuk aksi yang menghapus (mis. "Hapus budget"). */
   danger?: boolean;
+  /** Lebih pendek (44 px), untuk aksi di samping isi baris. */
+  small?: boolean;
 }) {
   const t = useTheme();
   const press = usePressStyle();
@@ -380,15 +517,16 @@ export function Button({
       disabled={disabled || loading}
       style={(state) => [
         {
-          backgroundColor: primary ? t.primary : 'transparent',
-          borderWidth: variant === 'ghost' ? 1 : 0,
-          borderColor: t.lineStrong,
+          backgroundColor: primary ? t.primary : variant === 'ghost' ? t.card : 'transparent',
+          borderWidth: variant === 'text' ? 0 : strokeWidth,
+          borderColor: primary ? t.primary : t.outline,
           borderRadius: radius.md,
-          minHeight: 48,
-          paddingHorizontal: variant === 'text' ? spacing.md : spacing.lg,
+          minHeight: small ? 44 : 52,
+          paddingHorizontal: small || variant === 'text' ? spacing.md : spacing.lg,
           alignItems: 'center',
           justifyContent: 'center',
         },
+        variant === 'ghost' ? hardShadow(t, 3) : null,
         press(state),
         disabled ? { opacity: 0.45 } : null,
       ]}
@@ -396,7 +534,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={primary ? t.primaryText : t.text} />
       ) : (
-        <Text style={[{ color: primary ? t.primaryText : danger ? t.expense : t.text, fontSize: 16, lineHeight: 22 }, font('semibold')]}>
+        <Text style={[{ color: primary ? t.primaryText : danger ? t.expense : t.text, fontSize: small ? 14 : 16, lineHeight: 22, textAlign: 'center' }, font('semibold')]}>
           {title}
         </Text>
       )}
@@ -432,6 +570,7 @@ export function ConfirmButtons({
 
 export function Input(props: TextInputProps) {
   const t = useTheme();
+  const ring = useFocusRing();
   const [focused, setFocused] = useState(false);
   const { fontWeight, ...rest } = StyleSheet.flatten(props.style) ?? {};
   return (
@@ -450,15 +589,15 @@ export function Input(props: TextInputProps) {
         {
           backgroundColor: t.card,
           color: t.text,
-          borderWidth: 1,
+          borderWidth: strokeWidth,
           borderColor: focused ? t.accent : t.lineStrong,
           borderRadius: radius.md,
           paddingHorizontal: spacing.lg,
-          paddingVertical: 12,
+          paddingVertical: 13,
           fontSize: 16,
           fontVariant: ['tabular-nums'],
         },
-        focusRing(focused, t) as TextStyle | null,
+        ring(focused) as TextStyle | null,
         rest,
         font(bodyRoleFor(fontWeight)),
       ]}
@@ -476,10 +615,10 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
       onPress={onPress}
       style={(state) => [
         {
-          backgroundColor: selected ? t.primary : 'transparent',
-          borderWidth: 1,
-          borderColor: selected ? t.primary : t.lineStrong,
-          minHeight: 36,
+          backgroundColor: selected ? t.yellow : t.card,
+          borderWidth: strokeWidth,
+          borderColor: t.lineStrong,
+          minHeight: 38,
           justifyContent: 'center',
           paddingHorizontal: 14,
           borderRadius: radius.pill,
@@ -489,8 +628,92 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
         press(state),
       ]}
     >
-      <Text style={[{ color: selected ? t.primaryText : t.text, fontSize: 14, lineHeight: 20 }, font('medium')]}>{label}</Text>
+      <Text style={[{ color: selected ? t.onTile : t.text, fontSize: 14, lineHeight: 20 }, font(selected ? 'semibold' : 'medium')]}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** Pilihan besar berdampingan (satu terpilih: kuning bertepi tebal), mis. Pengeluaran/Pemasukan. */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  /** Nama kelompok untuk pembaca layar. */
+  label: string;
+  options: ReadonlyArray<readonly [value: T, label: string]>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={[surface(t, t.card, 3, radius.lg), { flexDirection: 'row', padding: spacing.xs, gap: spacing.xs }]}
+    >
+      {options.map(([key, text]) => {
+        const selected = key === value;
+        return (
+          <Tappable
+            key={key}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            onPress={() => onChange(key)}
+            style={{
+              flex: 1,
+              minHeight: 48,
+              paddingHorizontal: spacing.sm,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: radius.md,
+              backgroundColor: selected ? t.yellow : 'transparent',
+              borderWidth: strokeWidth,
+              borderColor: selected ? t.onTile : 'transparent',
+            }}
+          >
+            <Text style={[{ color: selected ? t.onTile : t.text, fontSize: 16, lineHeight: 22, textAlign: 'center' }, font(selected ? 'semibold' : 'medium')]}>
+              {text}
+            </Text>
+          </Tappable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Isian jumlah uang besar (Poppins 700, 32 px) di kartu putih, dengan "Rp" kecil di depan. Kartu jadi cincin fokusnya. */
+export function AmountInput({
+  label,
+  value,
+  ...props
+}: Pick<TextInputProps, 'onChangeText' | 'onSubmitEditing' | 'autoFocus'> & { label: string; value: number }) {
+  const t = useTheme();
+  const ring = useFocusRing();
+  const [focused, setFocused] = useState(false);
+  return (
+    <Card style={[{ paddingVertical: spacing.md }, focused ? { borderColor: t.accent } : null, ring(focused)]}>
+      <Label>{label}</Label>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Text style={[{ color: t.muted, fontSize: 18, lineHeight: 24 }, font('medium')]}>Rp</Text>
+        <TextInput
+          {...props}
+          accessibilityLabel={`${label} dalam rupiah`}
+          value={formatAmountInput(value)}
+          placeholder="0"
+          placeholderTextColor={t.muted}
+          keyboardType="number-pad"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[
+            { flex: 1, minWidth: 0, color: t.text, fontSize: 32, paddingVertical: spacing.xs, fontVariant: ['tabular-nums'] },
+            font('displayBold'),
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null,
+          ]}
+        />
+      </View>
+    </Card>
   );
 }
 
@@ -505,34 +728,30 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   );
 }
 
-/** Bagian datar tanpa kartu: garis tipis selebar kolom di atas, judul 18 px, lalu isi. Teks sejajar inset kartu hero. */
+/** Bagian: judul 22 px (dan aksi opsional) di atas, isinya di dalam kartu bertepi tebal. */
 export function Section({
   title,
   action,
   children,
+  color,
 }: {
   title?: string;
   action?: ReactNode;
   children: ReactNode;
+  /** Latar kartu isi (mis. t.mint untuk pesan "semua beres"). */
+  color?: string;
 }) {
-  const t = useTheme();
   return (
-    <View
-      style={{
-        gap: spacing.md,
-        paddingTop: spacing.xl,
-        paddingHorizontal: spacing.inset,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderColor: t.border,
-      }}
-    >
+    <View style={{ gap: spacing.md }}>
       {(title || action) && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
           {title ? <Heading>{title}</Heading> : <View />}
           {action}
         </View>
       )}
-      {children}
+      <Card color={color} style={{ gap: spacing.md }}>
+        {children}
+      </Card>
     </View>
   );
 }
@@ -573,7 +792,7 @@ export function ProgressBar({
   color,
   animate,
   coin,
-  height = 8,
+  height = 12,
 }: {
   ratio: number;
   color?: string;
@@ -608,18 +827,25 @@ export function ProgressBar({
     <View
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
-      style={{ height, borderRadius: radius.pill, backgroundColor: t.chip, overflow: 'hidden' }}
+      style={{
+        height,
+        borderRadius: radius.pill,
+        backgroundColor: height >= 8 ? t.card : t.chip,
+        borderWidth: height >= 8 ? strokeWidth : 0,
+        borderColor: t.outline,
+        overflow: 'hidden',
+      }}
     >
       <Animated.View
         style={{
-          height,
+          height: '100%',
           width: fill.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
           borderRadius: radius.pill,
           backgroundColor: color ?? t.accent,
           alignItems: 'flex-end',
         }}
       >
-        {coin ? <View style={{ width: height, height, borderRadius: height / 2, backgroundColor: t.coin }} /> : null}
+        {coin ? <View style={{ width: height, height: '100%', borderRadius: height / 2, backgroundColor: t.coin }} /> : null}
       </Animated.View>
     </View>
   );

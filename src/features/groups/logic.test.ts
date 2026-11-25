@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  balancePill,
   balanceText,
   buildSharedExpenseArgs,
   byItemInputFromForm,
@@ -120,6 +121,14 @@ describe('groupErrorMessage', () => {
     expect(groupErrorMessage({ message: 'duplicate_member', code: 'P0001' })).toBe(
       'Ada peserta yang tercatat dua kali. Muat ulang lalu coba lagi.',
     );
+  });
+});
+
+describe('balancePill', () => {
+  it('memetakan saldo ke label dan token warna', () => {
+    expect(balancePill(1250000)).toEqual({ label: 'Anda menerima Rp1.250.000', dot: 'income' });
+    expect(balancePill(-60000)).toEqual({ label: 'Anda membayar Rp60.000', dot: 'expense', color: 'peach' });
+    expect(balancePill(0)).toEqual({ label: 'Lunas', dot: 'aqua' });
   });
 });
 

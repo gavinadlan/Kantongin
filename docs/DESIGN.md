@@ -1,180 +1,100 @@
 # Kantongin: arah desain
 
-Prinsip editorial/Swiss diterjemahkan ke aplikasi keuangan: kertas lapang, satu angka besar per layar, huruf display rapat,
-sedikit warna, garis tipis sebagai pemisah. Logo dan palet dari `assets/brand/BRAND.md`.
+**Palet (2026-11-25):** biru seperti contoh desain pengguna (kartu sapaan biru tua, tinta biru gelap), dengan latar layar putih atas permintaan pengguna. Logo tetap
+warna merek (tosca + Kuning Koin); `assets/brand/BRAND.md` tidak berubah.
 
-## Token warna (`src/constants/theme.ts`)
+Gaya "kartun tegas" (neo-brutalist yang ramah), mengikuti contoh desain dari pengguna (2026-11-25): kartu warna cerah,
+garis tepi tinta tebal, bayangan keras bergeser ke kanan bawah tanpa blur, sudut membulat besar, sapaan hangat di Beranda.
+Logo dan warna merek tetap dari `assets/brand/BRAND.md` (logo tidak diberi garis tepi atau bayangan).
+
+## Token (`src/constants/theme.ts`)
 
 | Nama | Terang | Gelap | Peran |
 | --- | --- | --- | --- |
-| Kertas (`bg`) | `#F4F7F6` | `#071A19` | latar layar, putih-kehijauan tipis (bukan krem) |
-| Lembar (`card`) | `#FFFFFF` | `#0E2524` | kartu utama (hero) dan input |
-| Tinta (`text`) | `#0B2B2A` | `#E8F1EF` | teks, tombol utama, chip terpilih, ikon |
-| Redup (`muted`) | `#566B67` | `#93AAA6` | keterangan, label |
-| Garis (`border`) | `#DCE5E3` | `#1F3B39` | pemisah daftar dan bagian (dekoratif) |
-| Garis tegas (`lineStrong`) | `#788C88` | `#5E7975` | tepi input, tombol sekunder, chip (komponen, >= 3:1) |
-| Tosca (`accent`) | `#0E9F8E` | `#2CC7B2` | satu hal penting per layar: progres budget; juga cincin fokus |
-| Koin (`coin`) | `#FFB020` | `#FFB020` | logo, dan satu titik per layar: ujung progres budget, atau di dekat ekor balon hero bila tanpa progres; tidak untuk teks |
+| `bg` | `#FFFFFF` | `#061826` | latar layar (putih; kartu putih dibedakan oleh garis tepi dan bayangan) |
+| `card` | `#FFFFFF` | `#10292A` | kartu, input |
+| `text` | `#0B2534` | `#E6F1F8` | teks |
+| `muted` | `#4E6461` | `#9DB3AF` | keterangan |
+| `outline` | `#0B2534` | `#6E93AA` | garis tepi tebal (2 px, `strokeWidth`) |
+| `shadow` | `#0B2534` | `#000000` | bayangan keras |
+| `heroBg` / `onHero` | `#0E6BA3` / putih | `#0D5C8D` / putih | kartu sapaan Beranda (putih di biru tua 5,8:1) |
+| `yellow` | `#FFC233` | sama | tab/menu aktif, chip terpilih, kartu Pengeluaran, tombol utama mode gelap |
+| `aqua`, `mint`, `sky`, `peach` | `#5EDFCF`, `#CDF3EC`, `#A9D9F2`, `#FFD9C7` | mint/peach sedikit lebih gelap | kartu ringkasan, pil status |
+| `onTile` | `#0B2534` | sama | teks di atas kartu berwarna, di mode gelap juga |
+| `badge` | `#FFFFFF` | sama | latar lingkaran ikon, pil, kotak logo |
+| `accent` | `#1C86C8` | `#4DB3F0` | progres utama, cincin fokus (bukan teks kecil; 3,6:1 di latar, 4,0:1 di putih) |
 
-Pemasukan `#15803D`/`#4ADE80`, pengeluaran `#B42318`/`#F87171`, peringatan `#B54708`/`#FBBF24`.
+Pemasukan, pengeluaran, peringatan: `income`, `expense`, `warn` (tidak berubah).
 
-Kontras (dihitung skrip WCAG, rasio terhadap latar):
+## Mode terang/gelap
+Pengaturan → Tampilan: Otomatis (ikut perangkat, bawaan), Terang, atau Gelap. Tersimpan di perangkat (`src/features/appearance/`,
+zustand + AsyncStorage). Semua komponen membaca mode lewat `useColorMode()`/`useTheme()` di `theme.ts`, bukan `useColorScheme()`
+langsung; status bar ikut mode ini.
 
-| Pasangan | Terang | Gelap |
-| --- | --- | --- |
-| Tinta di kertas / di lembar | 13,98 / 15,07 | 15,60 / 13,95 |
-| Redup di kertas / di lembar | 5,27 / 5,68 | 7,29 / 6,53 |
-| Tombol utama (teks di atas latar tombol) | putih di Tinta 15,07 | Tinta gelap `#071A19` di `#E8F1EF` 15,60 |
-| Garis tegas di kertas / di lembar (non-teks) | 3,30 / 3,56 | 3,82 / 3,41 |
-| Tosca di kertas / di lembar (non-teks) | 3,06 / 3,30 | 8,47 / 7,58 |
-| Pemasukan, pengeluaran, peringatan di kertas | 4,65 / 6,10 / 5,03 | 9,21 / 5,80 / 9,61 (di lembar) |
-
-Tosca terang hanya 3,1–3,3:1, jadi tidak dipakai untuk teks; cukup untuk progres dan cincin fokus (syarat non-teks 3:1).
+## Bentuk
+- Kartu: garis tepi 2 px, radius 20 (kartu utama 24), bayangan `4px 4px 0` (`surface()`, `hardShadow()` di `ui.tsx`).
+  `boxShadow` butuh arsitektur baru React Native (bawaan Expo SDK 57) dan didukung web.
+- Tombol utama: latar tinta, teks putih (mode gelap: kuning, teks tinta), radius 14, tinggi 52. Tombol sekunder (`ghost`):
+  putih bertepi tebal dengan bayangan 3 px. Tombol teks tanpa garis.
+- Input: putih, tepi 2 px tinta, fokus biru. Chip: pil bertepi tebal; terpilih kuning.
+- Progres: lintasan putih bertepi tebal, isi warna status; progres utama biru dengan titik Kuning Koin di ujung.
+- `Section`: judul 22 px di atas, isinya di dalam kartu putih. `Tile`: kartu ringkasan berwarna dengan ikon di lingkaran putih
+  (`IconBadge`) dan angka besar. `Pill`: status kecil dengan titik warna.
+- Tab bawah: kartu putih melayang bertepi tebal; tab aktif pil kuning bertepi tebal (`TabBar.tsx`). Sidebar layar lebar memakai
+  pil yang sama.
 
 ## Tipografi
+Poppins 700 untuk judul layar (30 px), angka besar (44 px) dan angka kartu; Poppins 600 untuk judul bagian (22 px); Inter untuk isi
+(15 px) dan label (13 px). Angka tabular. Sentence case, tanpa huruf kapital semua.
 
-| Peran | Huruf | Ukuran / tinggi baris | Catatan |
-| --- | --- | --- | --- |
-| Angka utama (`Display`) | Poppins 600 | 44 / 48 | spasi huruf -1, angka tabular |
-| Judul layar (`H1`) | Poppins 600 | 28 / 32 | spasi huruf -0,5 |
-| Judul bagian (`Heading`) | Poppins 600 | 18 / 24 | |
-| Isi (`Body`) | Inter 400, 500, 600 | 15 / 22 | angka tabular di semua teks |
-| Keterangan, label | Inter 400/500 | 13 / 18 | sentence case |
+## Beranda
+1. Kartu sapaan (biru tua): tanggal panjang, "Selamat pagi/siang/sore/malam, <nama depan>" (`greetingFor`, `firstName`
+   di `src/lib/date.ts`), simbol logo di kotak putih, pil "N transaksi bulan ini" dan status budget (aman / hampir habis / terlampaui /
+   Atur budget).
+2. Kartu utama putih: sisa budget bulan ini (atau total saldo bila belum ada budget), progres, Catat transaksi + Atur budget.
+3. Judul bulan, lalu 2 × 2 kartu ringkasan: Pemasukan (mint), Pengeluaran (kuning), Total saldo (biru muda; atau Budget belum
+   diatur), Transaksi (aqua).
+4. Dompet, Pengeluaran terbesar, Budget per kategori sebagai `Section`.
 
-Font dimuat di `app/_layout.tsx` (render ditahan sampai siap); bila gagal, font sistem dengan ketebalan yang sama.
-Tanpa huruf kapital semua, tanpa eyebrow kecil di atas judul, tanpa kata berwarna di judul, tanpa panah di tombol.
+Layar lebar (>= 1024): sidebar kiri; kolom kiri sapaan + kartu utama (lengket), kolom kanan sisanya.
+
+## Transaksi
+1. Dua `Tile` tanpa ikon (Pemasukan mint, Pengeluaran kuning), lalu chip Semua / Pengeluaran / Pemasukan.
+2. Satu `Card` putih per tanggal (`groupByDay`, `dayLabel`); baris = `IconBadge` (mint pemasukan, peach pengeluaran, biru muda
+   transfer; `categoryIcon`), kategori + catatan dan dompet, jumlah. Hanya pemasukan yang berwarna; pengeluaran tinta dengan "-".
+3. Ketuk baris membuka konfirmasi hapus di kartu yang sama. Tombol tambah bulat kuning (`AddTransactionButton`)
+   di header; di layar lebar melayang di luar kolom. Tidak pernah di atas daftar, agar tidak menutupi jumlah uang.
+
+## Patungan (daftar grup)
+Kartu ajakan biru muda (Buat grup, Gabung dengan kode), lalu satu kartu per grup: `InitialBadge` (kuning, aqua, biru muda, mint
+bergilir menurut urutan), nama, jumlah anggota, `Pill` saldo Anda (`balancePill`: menerima, membayar (peach), Lunas). Layar lebar: ajakan di kiri, daftar di kanan.
+
+## Detail grup
+Saldo Anda: kartu mint (menerima), peach (membayar), atau biru muda (lunas). Saran pelunasan: satu baris per transfer, jumlah 22 px,
+tombol kecil (`Button small`, 44 px). Anggota: `InitialBadge round`, tamu memakai `Pill` "Tamu". Kode undangan di kartu kuning.
+
+## Budget
+Satu kartu per kategori yang sudah diatur; peach bila terlampaui (teks dan isi progres tinta). Pengedit di kartu putih di bawahnya.
+Kategori yang belum diatur: daftar ringkas di satu `Section`.
+
+## Form
+Pilihan dua arah memakai `Segmented` (terpilih kuning bertepi tebal). Jumlah uang memakai `AmountInput` (kartu putih, Poppins 700 32 px,
+"Rp" kecil). Pratinjau porsi patungan di `Card` mint. Simpan `primary` lebar penuh di akhir form.
+
+## Login, gabung grup, Pengaturan, Insight
+Login: logo, judul, lalu form di `HeroCard` dengan `Segmented` Masuk/Daftar. Gabung grup: kode di kartu kuning (jadi isian bila kode
+salah), lalu Gabung. Pengaturan: kartu profil, `Section` Aplikasi, Keluar (ghost, teks merah). Insight: kartu biru muda "Segera hadir".
 
 ## Layout
-
-Breakpoint (`useBreakpoint` di `src/constants/theme.ts`, dari lebar jendela):
-
-| Nama | Lebar | Navigasi | Isi |
-| --- | --- | --- | --- |
-| compact | < 640 | tab bawah | satu kolom penuh, padding 16; logo kecil di kolom isi |
-| medium | 640–1023 | tab bawah | satu kolom di tengah, maks. 600; logo kecil di kolom isi |
-| expanded | >= 1024 | sidebar kiri 232 (logo, lalu menu ikon + label) | rata kiri di samping sidebar; layar dua kolom maks. 1040 (kiri hero 400, lengket saat digulir di web; kanan sisanya), layar lain maks. 600 |
-
-**Dalam shell vs di luar shell.** Shell = navigasi aplikasi (`app/(tabs)`): tab bawah di compact/medium, sidebar di expanded.
-Layar detail yang tetap butuh navigasi (Budget `/budget`, detail grup `/group/<id>`) tinggal di dalam `(tabs)` sebagai layar
-tersembunyi (`href: null`): sidebar tetap tampil di expanded (menu induk ditandai aktif), tab bawah di compact, tombol kembali di
-header compact/medium. Form (Catat transaksi, Pengeluaran bersama), login, dan gabung grup ada di luar shell.
-`ShellContext` (disetel `app/(tabs)/_layout.tsx`, true hanya saat sidebar tampil) menentukan `Screen`:
-
-| Posisi | compact | medium | expanded |
-| --- | --- | --- | --- |
-| Dalam shell | penuh | 600 di tengah | rata kiri di samping sidebar; 600, atau 1040 bila `wide` |
-| Di luar shell: form | penuh | 560 di tengah | 560 di tengah, jarak atas 48 |
-| Di luar shell: login, gabung grup | penuh | 440 di tengah | 440 di tengah, logo di atas |
-
-Form di web: header modal disembunyikan; judul (H1) dan tombol Tutup di isi; Escape menutup; Enter di isian satu baris menyimpan.
-Di lebar >= 640 pasangan isian sebaris (`FieldRow`: Toko + Catatan; Pajak + Service + Diskon); chip tetap membungkus.
-
-Satu kartu hero per layar berbentuk balon chat (radius 24 + ekor kecil di kiri bawah, seperti logo); ini satu-satunya
-elemen dekoratif. Sisanya bagian datar dipisah garis tipis dan jarak 24. Teks hero dan teks bagian di bawahnya memakai inset
-kiri yang sama (20), jadi tepi kirinya sejajar; garis pemisah tetap selebar kolom. Kartu biasa radius 16, tombol dan input 12,
-chip pil. Tanpa bayangan, tanpa gradasi. Menu aktif di sidebar: teks Tinta tebal + penanda tosca 3 px di sisi kiri.
-
-Jumlah uang besar memakai `Money`: "Rp" sekitar 55% ukuran dengan bobot lebih ringan, sejajar baseline, digit tabular.
-Umpan balik tekan: opacity 0,85 + skala 0,98 (transisi 100 ms di web; tanpa skala bila "kurangi gerakan").
-
-compact (360) dan medium (768, kolom 600 di tengah):
-
-```
-Beranda                                   Detail grup
-+--------------------------------+        +--------------------------------+
-| [kantongin]          (header)  |        | < Liburan Bali         (header)|
-|                                |        |                                |
-| +----------------------------+ |        | +----------------------------+ |
-| | Sisa budget Oktober 2026   | |        | | Saldo Anda di grup ini     | |
-| | Rp1.250.000          (44)  | |        | | Rp45.000             (44)  | |
-| | ==========-------   tosca  | |        | | akan Anda terima           | |
-| | Terpakai Rp2.050.000       | |        | | [ Tambah pengeluaran ]     | |
-| | dari Rp3.300.000           | |        | +----------------------------+ |
-| | [ Catat transaksi ]        | |        | -------------------------------|
-| +----------------------------+ |        | Saran pelunasan          (18)  |
-| -------------------------------|        | Budi membayar Anda   Rp45.000  |
-| Dompet                   (18)  |        | [ Tandai lunas ]               |
-| Tunai                 Rp…      |        | -------------------------------|
-| -------------------------------|        | Saldo anggota                  |
-| Oktober 2026                   |        | Budi            harus membayar |
-| Pemasukan             Rp…      |        | -------------------------------|
-| Pengeluaran           Rp…      |        | Pengeluaran                    |
-| -------------------------------|        | Makan malam          Rp135.000 |
-| Pengeluaran terbesar           |        | Dibayar oleh Anda   Porsi Anda |
-| -------------------------------|        | 12 Okt               Rp45.000  |
-| Budget per kategori            |        | ---- Anggota ---- Undang teman |
-| [home] [list] [users] [..] [..]|        | (tab bawah)                    |
-+--------------------------------+        +--------------------------------+
-```
-
-Hero Beranda (semua breakpoint): `[ Catat transaksi ]  Atur budget` sebaris (tombol utama lebar fleksibel + tombol teks).
-Kartu hero diakhiri ekor balon di kiri bawah:
-
-```
-+----------------------------+
-| Sisa budget Oktober 2026   |
-| Rp1.250.000                |
-| ===========o-------        |   o = titik Kuning Koin di ujung progres
-| [ Catat transaksi ] Atur budget
-+--\-------------------------+
-    v
-```
-
-expanded (1280, 2000):
-
-```
-+-----------+---------------------------------------------------------------+
-| kantongin |  +------------------+     ------------------------------      |
-|           |  | Sisa budget ...  |     Dompet                              |
-| | Beranda |  | Rp1.250.000      |     Tunai                   Rp…         |
-|   Transaksi  | ====o-----       |     ------------------------------      |
-|   Patungan|  | [Catat] Atur     |     Oktober 2026                        |
-|   Insight |  +--\---------------+     Pemasukan / Pengeluaran             |
-|   Pengaturan    (lengket)            ------------------------------      |
-|           |                          Pengeluaran terbesar / Budget        |
-+-----------+---------------------------------------------------------------+
-  232 px      kolom kiri 400            kolom kanan (total isi maks. 1040)
-```
-
-Budget (`/budget`), expanded (compact/medium: satu kolom, hero dulu):
-
-```
-+-----------+---------------------------------------------------------------+
-| kantongin |   Budget Oktober 2026                                         |
-|           |  +------------------+     Sudah diatur                        |
-| | Beranda |  | Total budget ... |     Makan                    Rp450.000  |
-|   ...     |  | Rp3.300.000      |     ==== (4 px, Tinta/kuning/merah)      |
-|           |  | ======o----      |     Sisa Rp50.000         dari Rp500.000 |
-|           |  | Sisa Rp1.250.000 |     [ 500.000        ] [ Simpan ]  <- pengedit
-|           |  | Terpakai Rp…     |     Batal   Hapus budget (merah)         |
-|           |  | [Salin budget …] |     ---------------------------------    |
-|           |  +--\---------------+     Belum diatur                        |
-|           |  Peringatan 80% … (13)    Transportasi                  Atur  |
-+-----------+---------------------------------------------------------------+
-```
-
-Satu pengedit terbuka sekali, di bawah baris terpilih (seluruh baris bisa ditekan). Lebar >= 640: isian dan Simpan sebaris;
-compact: bertumpuk. Enter menyimpan, Escape membatalkan, "Hapus budget" minta konfirmasi di halaman. Saat memuat: rangka garis
-abu-abu tanpa animasi.
-
-Detail grup expanded: nama grup (H1) di isi; kiri hero saldo Anda + Tambah pengeluaran; kanan saran pelunasan, saldo anggota, riwayat pelunasan,
-pengeluaran, anggota, undang teman. Daftar grup expanded: kiri judul, penjelasan, Buat grup / Gabung; kanan daftar grup.
+Breakpoint dan aturan dalam/luar shell tidak berubah: compact < 640 (penuh, tab bawah), medium 640–1023 (kolom 600 di tengah),
+expanded >= 1024 (sidebar 232, isi maks. 600 atau 1040 untuk layar dua kolom). Form di luar shell maks. 560, login/gabung grup 440.
 
 ## Prinsip
-- Satu hal utama per layar, paling besar: Beranda = sisa budget bulan ini, detail grup = saldo Anda.
-- Satu tosca per layar (progres budget); tombol utama memakai Tinta. Koin kuning hanya di logo.
-- Daftar = baris + garis tipis, bukan kartu bertumpuk. Tidak ada kartu di dalam kartu.
-- Gerak hanya satu momen terencana: progres budget di Beranda terisi saat layar dibuka (dilewati bila "kurangi gerakan" aktif).
-  Respons atas aksi (tekan, buka konfirmasi) tetap; tidak ada animasi masuk antar bagian.
-- Di layar lebar logo ada di sidebar, sejajar menu; di layar kecil logo ada di kolom isi, sejajar tepi kiri teks.
-- Teks sentence case, kata kerja biasa, layar kosong = satu kalimat ajakan. Info meta di baris terpisah, bukan "A · B · C".
-- Fokus keyboard selalu terlihat: cincin tosca 2 px di tombol, chip, dan input.
+- Satu angka utama per layar; warna cerah untuk kartu ringkasan, putih untuk daftar dan form.
+- Teks di kartu berwarna selalu tinta; teks putih hanya di kartu sapaan biru tua.
+- Fokus keyboard selalu terlihat: cincin 2 px, biru di latar layar dan kartu putih, tinta di kartu berwarna, putih di kartu sapaan
+  (`RingContext` di `ui.tsx`, diisi otomatis oleh `Card`/`HeroCard` ber-`color`). Umpan balik tekan: opacity 0,85 + skala 0,98 (tanpa skala bila "kurangi gerakan").
+- Gerak hanya satu: progres utama terisi saat layar dibuka.
 
-## Tinjauan diri (yang terlihat bawaan umum, lalu diganti)
-- Semua bagian Beranda dibungkus kartu putih seragam dengan label kecil di atasnya → kini satu kartu hero, sisanya bagian datar
-  dengan judul 18 px dan garis pemisah.
-- Label bagian 13 px tebal abu-abu (efek eyebrow) → judul bagian Poppins 18, label kecil hanya untuk input form.
-- Tosca dipakai di tombol, chip terpilih, semua bar, dan tab aktif → tombol dan chip memakai Tinta; tosca hanya progres hero dan fokus.
-- Bar persentase di setiap kategori pengeluaran terbesar → dihapus; angka rupiah sudah cukup, bar budget kategori memakai Tinta tipis.
-- Emoji sebagai ikon tab → ikon garis Feather.
-- Judul "Kantongin" diketik dengan font di login → diganti lockup PNG resmi (aturan logo: jangan mengetik ulang nama).
+## Belum
+- Pengecekan di HP (Android dan iOS, terang dan gelap) oleh pengguna: UI4-8 di `docs/PLAN.md`.

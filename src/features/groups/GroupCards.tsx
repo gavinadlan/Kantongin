@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import { ReactNode, useState } from 'react';
 import { Share, View } from 'react-native';
-import { Body, Button, Chip, ConfirmButtons, HeroCard, Input, Label, Money, Row, Section, Tappable } from '@/components/ui';
+import { Body, Button, Chip, ConfirmButtons, HeroCard, InitialBadge, Input, Label, Money, Pill, Row, Section, Tappable } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { formatDateShort } from '@/lib/date';
 import { formatRupiah } from '@/lib/money';
@@ -36,10 +36,10 @@ export function BalanceHero({ balances, myMemberId, action }: { balances: Shares
   const t = useTheme();
   const mine = myMemberId ? (balances[myMemberId] ?? 0) : 0;
   return (
-    <HeroCard coin style={{ gap: spacing.md }}>
-      <Body muted>Saldo Anda di grup ini</Body>
-      <Money value={Math.abs(mine)} size={44} />
-      <Body style={{ color: mine > 0 ? t.income : mine < 0 ? t.expense : t.muted }}>
+    <HeroCard color={mine > 0 ? t.mint : mine < 0 ? t.peach : t.sky} style={{ gap: spacing.md }}>
+      <Body style={{ color: t.onTileMuted }}>Saldo Anda di grup ini</Body>
+      <Money value={Math.abs(mine)} size={44} color={t.onTile} />
+      <Body style={{ color: t.onTile, fontWeight: '600' }}>
         {mine > 0 ? 'akan Anda terima' : mine < 0 ? 'harus Anda bayar' : 'Lunas, tidak ada utang.'}
       </Body>
       {action ? <View style={{ marginTop: spacing.sm }}>{action}</View> : null}
@@ -125,32 +125,41 @@ export function BalanceCard({
 
       {plan && plan.length > 0 && (
         <Section title="Saran pelunasan">
-          {plan.map((tr) => {
+          {plan.map((tr, i) => {
             const key = `${tr.from}>${tr.to}`;
+            const canMark = canMarkSettled(tr, myMemberId, guestIds);
             return (
-              <View key={key} style={{ gap: spacing.sm }}>
-                <Row label={`${nameOf(tr.from)} membayar ${nameOf(tr.to)}`} value={formatRupiah(tr.amount)} />
-                {canMarkSettled(tr, myMemberId, guestIds) &&
-                  (confirming === key ? (
-                    <>
-                      {errorText}
-                      <ConfirmButtons
-                        title="Ya, sudah dibayar"
-                        onConfirm={() => markSettled(tr)}
-                        onCancel={() => setConfirming(null)}
-                        loading={settle.isPending}
-                      />
-                    </>
-                  ) : (
+              <View key={key} style={[{ gap: spacing.sm }, i > 0 && { borderTopWidth: 1, borderColor: t.border, paddingTop: spacing.md }]}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md }}>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <Body>
+                      {nameOf(tr.from)} membayar {nameOf(tr.to)}
+                    </Body>
+                    <Money value={tr.amount} size={22} />
+                  </View>
+                  {canMark && confirming !== key && (
                     <Button
                       variant="ghost"
+                      small
                       title="Tandai lunas"
                       onPress={() => {
                         setSettleId(Crypto.randomUUID());
                         toggle(key);
                       }}
                     />
-                  ))}
+                  )}
+                </View>
+                {canMark && confirming === key && (
+                  <>
+                    {errorText}
+                    <ConfirmButtons
+                      title="Ya, sudah dibayar"
+                      onConfirm={() => markSettled(tr)}
+                      onCancel={() => setConfirming(null)}
+                      loading={settle.isPending}
+                    />
+                  </>
+                )}
               </View>
             );
           })}
@@ -399,28 +408,48 @@ export function MembersCard({
 
   return (
     <Section title={`${members.length} anggota`}>
-      {members.map((m) => (
-        <View key={m.id} style={{ gap: spacing.xs }}>
-          <Row label={nameOf(m.id)} hint={m.role === 'owner' ? 'Pembuat grup' : undefined} />
-          {m.user_id === null &&
-            targets.length > 0 &&
-            (claiming === m.id ? (
-              <ClaimGuestPanel
-                groupId={group.id}
-                guestId={m.id}
-                targets={targets}
-                balances={balances}
-                nameOf={nameOf}
-                onDone={() => setClaiming(null)}
-                onCancel={() => setClaiming(null)}
-              />
-            ) : (
-              <View style={{ alignSelf: 'flex-start', marginLeft: -spacing.md }}>
-                <Button variant="text" title={isOwner ? 'Tautkan ke akun' : 'Ini saya'} onPress={() => setClaiming(m.id)} />
+      {members.map((m, i) => {
+        // Tamu ditandai Pill, jadi nama tanpa akhiran "(tamu)" dari nameOf.
+        const name = m.guest_name ?? nameOf(m.id);
+        return (
+          <View key={m.id} style={{ gap: spacing.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <InitialBadge name={name} index={i} size={40} round />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Body style={{ fontWeight: '600' }}>{name}</Body>
+                {m.role === 'owner' && (
+                  <Body muted style={{ fontSize: 13 }}>
+                    Pembuat grup
+                  </Body>
+                )}
               </View>
-            ))}
-        </View>
-      ))}
+              {m.user_id === null && (
+                <View>
+                  <Pill label="Tamu" />
+                </View>
+              )}
+            </View>
+            {m.user_id === null &&
+              targets.length > 0 &&
+              (claiming === m.id ? (
+                <ClaimGuestPanel
+                  groupId={group.id}
+                  guestId={m.id}
+                  targets={targets}
+                  balances={balances}
+                  nameOf={nameOf}
+                  onDone={() => setClaiming(null)}
+                  onCancel={() => setClaiming(null)}
+                />
+              ) : (
+                // Sejajar nama: avatar 40 + jarak 12 - padding tombol 12.
+                <View style={{ alignSelf: 'flex-start', marginLeft: 40 }}>
+                  <Button variant="text" small title={isOwner ? 'Tautkan ke akun' : 'Ini saya'} onPress={() => setClaiming(m.id)} />
+                </View>
+              ))}
+          </View>
+        );
+      })}
       <Body muted style={{ marginTop: spacing.sm }}>
         Teman yang tidak punya akun bisa ditambahkan sebagai tamu. Setelah ia bergabung, tautkan tamunya ke akunnya.
       </Body>
@@ -457,13 +486,13 @@ export function InviteCard({ group }: { group: Group }) {
   }
 
   return (
-    <Section title="Undang teman">
-      <Body selectable style={{ fontSize: 22, fontWeight: '600', letterSpacing: 1 }}>
+    <Section title="Undang teman" color={t.yellow}>
+      <Body selectable style={{ color: t.onTile, fontSize: 28, fontWeight: '700', letterSpacing: 1 }}>
         {group.invite_code}
       </Body>
-      <Body muted>Bagikan kode ini ke teman yang punya akun. Mereka buka Patungan, lalu Gabung dengan kode.</Body>
-      {copied && <Body style={{ color: t.income }}>Kode dan tautan disalin.</Body>}
-      {shareError && <Body style={{ color: t.expense }}>{shareError}</Body>}
+      <Body style={{ color: t.onTileMuted }}>Bagikan kode ini ke teman yang punya akun. Mereka buka Patungan, lalu Gabung dengan kode.</Body>
+      {copied && <Body style={{ color: t.onTile, fontWeight: '600' }}>Kode dan tautan disalin.</Body>}
+      {shareError && <Body style={{ color: t.onTile, fontWeight: '600' }}>{shareError}</Body>}
       <Button variant="ghost" title="Bagikan" onPress={share} />
     </Section>
   );

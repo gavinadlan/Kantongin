@@ -2,15 +2,20 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { FormScreen } from '@/components/FormScreen';
-import { Body, Button, Chip, FieldRow, Input, Label } from '@/components/ui';
+import { AmountInput, Body, Button, Chip, FieldRow, Input, Label, Segmented } from '@/components/ui';
 import { spacing, useTheme } from '@/constants/theme';
 import { useBudgets } from '@/features/budgets/api';
 import { expenseByCategory, previewSpend } from '@/features/budgets/logic';
 import { useAddTransaction, useCategories, useTransactions } from '@/features/transactions/api';
 import { useWallets } from '@/features/wallets/api';
 import { periodFor } from '@/lib/date';
-import { formatAmountInput, parseRupiah } from '@/lib/money';
+import { parseRupiah } from '@/lib/money';
 import type { TxnType } from '@/types/database';
+
+const TYPES = [
+  ['expense', 'Pengeluaran'],
+  ['income', 'Pemasukan'],
+] as const;
 
 export default function NewTransaction() {
   const router = useRouter();
@@ -80,23 +85,9 @@ export default function NewTransaction() {
 
   return (
     <FormScreen title="Catat transaksi" onClose={close}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <Chip label="Pengeluaran" selected={type === 'expense'} onPress={() => setType('expense')} />
-        <Chip label="Pemasukan" selected={type === 'income'} onPress={() => setType('income')} />
-      </View>
+      <Segmented label="Jenis transaksi" options={TYPES} value={type} onChange={setType} />
 
-      <View>
-        <Label>Jumlah (Rp)</Label>
-        <Input
-          value={formatAmountInput(amount)}
-          onChangeText={setAmountText}
-          placeholder="0"
-          keyboardType="number-pad"
-          style={{ fontSize: 28, fontWeight: '700' }}
-          autoFocus
-          onSubmitEditing={submit}
-        />
-      </View>
+      <AmountInput label="Jumlah" value={amount} onChangeText={setAmountText} autoFocus onSubmitEditing={submit} />
 
       <View>
         <Label>Dompet</Label>

@@ -45,3 +45,38 @@ export function formatDateShort(iso: string): string {
   const d = new Date(iso);
   return `${d.getDate()} ${MONTHS_ID[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 }
+
+const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+/** "Rabu, 25 November 2026". */
+export function formatDateLong(date: Date): string {
+  return `${DAYS_ID[date.getDay()]}, ${date.getDate()} ${MONTHS_ID[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+/** Kunci tanggal lokal "YYYY-MM-DD". */
+export function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "Hari ini", "Kemarin", atau "Senin, 23 November" (dengan tahun bila bukan tahun ini). */
+export function dayLabel(date: Date, now: Date): string {
+  if (dayKey(date) === dayKey(now)) return 'Hari ini';
+  if (dayKey(date) === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Kemarin';
+  const long = formatDateLong(date);
+  return date.getFullYear() === now.getFullYear() ? long.replace(/ \d{4}$/, '') : long;
+}
+
+/** Sapaan menurut jam lokal: pagi (04.00–10.59), siang (11.00–14.59), sore (15.00–17.59), malam (selain itu). */
+export function greetingFor(date: Date): string {
+  const h = date.getHours();
+  if (h >= 4 && h < 11) return 'Selamat pagi';
+  if (h >= 11 && h < 15) return 'Selamat siang';
+  if (h >= 15 && h < 18) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
+/** Nama depan untuk sapaan; kosong bila tidak ada nama. */
+export function firstName(fullName: unknown): string {
+  if (typeof fullName !== 'string') return '';
+  return fullName.trim().split(/\s+/)[0] ?? '';
+}

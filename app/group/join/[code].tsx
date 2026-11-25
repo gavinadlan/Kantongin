@@ -1,8 +1,8 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { BrandMark } from '@/components/BrandMark';
-import { Body, Button, H1, Input, Label, Screen, Tappable } from '@/components/ui';
+import { Body, Button, Card, H1, InitialBadge, Input, Screen, Tappable } from '@/components/ui';
 import { layout, spacing, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useGroupBalances, useGroupMembers, useJoinGroup } from '@/features/groups/api';
@@ -72,11 +72,33 @@ export default function JoinByLink() {
           <BrandMark size={160} />
         </View>
         <H1>Gabung grup</H1>
-        {join.isPending && <Body muted>Bergabung ke grup...</Body>}
+        {!joinedId && (
+          <>
+            <Card color={t.yellow} style={{ gap: spacing.sm }}>
+              <Body style={{ color: t.onTileMuted }}>Kode undangan</Body>
+              {error ? (
+                <Input
+                  accessibilityLabel="Kode undangan"
+                  value={text}
+                  onChangeText={setText}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onSubmitEditing={() => submit(text)}
+                />
+              ) : (
+                <Body selectable style={{ color: t.onTile, fontSize: 28, fontWeight: '700', letterSpacing: 1 }}>
+                  {text}
+                </Body>
+              )}
+            </Card>
+            {error && <Body style={{ color: t.expense }}>{error}</Body>}
+            <Button title="Gabung" onPress={() => submit(text)} loading={join.isPending} disabled={!text.trim()} />
+          </>
+        )}
         {joinedId && guests.length > 0 && myMemberId && (
-          <View style={{ gap: spacing.md }}>
+          <Card style={{ gap: spacing.md }}>
             <Body>Apakah Anda salah satu dari ini? Utang dan porsinya akan pindah ke akun Anda.</Body>
-            {guests.map((g) =>
+            {guests.map((g, i) =>
               claiming === g.id ? (
                 <ClaimGuestPanel
                   key={g.id}
@@ -93,26 +115,17 @@ export default function JoinByLink() {
                   key={g.id}
                   accessibilityLabel={`Saya ${nameOf(g.id)}`}
                   onPress={() => setClaiming(g.id)}
-                  style={{ paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: t.border }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 }}
                 >
-                  <Body style={{ fontWeight: '600' }}>{nameOf(g.id)}</Body>
+                  <InitialBadge name={g.guest_name ?? nameOf(g.id)} index={i} size={40} round />
+                  <Body style={{ flex: 1, fontWeight: '600' }}>{nameOf(g.id)}</Body>
                 </Tappable>
               ),
             )}
             <Button variant="ghost" title="Bukan saya, lewati" onPress={openGroup} />
-          </View>
+          </Card>
         )}
         {joinedId && members.isLoading && <Body muted>Memuat anggota grup...</Body>}
-        {error && (
-          <View style={{ gap: spacing.md }}>
-            <Body style={{ color: t.expense }}>{error}</Body>
-            <View>
-              <Label>Kode undangan</Label>
-              <Input value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => submit(text)} />
-            </View>
-            <Button title="Gabung" onPress={() => submit(text)} loading={join.isPending} disabled={!text.trim()} />
-          </View>
-        )}
       </ScrollView>
     </Screen>
   );
