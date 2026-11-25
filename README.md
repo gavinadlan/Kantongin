@@ -25,7 +25,8 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Patungan: API + realtime (`src/features/groups/api.ts`), daftar/buat/gabung grup, kode undangan + Bagikan, tautan `group/join/<kode>`, detail grup (anggota, tamu, tautkan tamu ke akun, pengeluaran, saldo, Tandai lunas), form pengeluaran bersama (rata, persen, nominal), form pengeluaran bersama per item (pajak, service, diskon), hapus pengeluaran (ketuk pengeluaran, lalu konfirmasi), batalkan pelunasan (ketuk riwayat pelunasan, lalu konfirmasi) | Siap + unit test |
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
-| Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
+| Scan struk: Edge Function `scan-receipt` (Gemini) | Kode siap + unit test; menunggu deploy (B3). Layar belum ada |
+| Insight | Belum (Fase D di `docs/PLAN.md`) |
 | Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 
@@ -109,7 +110,7 @@ app/            halaman (Expo Router): (auth)/login, (tabs)/* (termasuk budget d
 src/components  komponen UI
 src/features    logika per domain: auth, wallets, transactions, groups (split.ts)
 src/lib         supabase client, format uang, periode bulanan
-supabase/       migrations/ dan functions/ (scan-receipt masih placeholder)
+supabase/       migrations/ dan functions/ (scan-receipt, logika bersama di _shared)
 ```
 
 ## Langkah berikutnya

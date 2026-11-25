@@ -1,5 +1,5 @@
 {
-  // Hanya untuk Supabase lokal (CI). Jangan jalankan `supabase config push` dengan berkas ini.
+  // Untuk Supabase lokal (CI) dan setelan deploy Edge Function. Jangan jalankan `supabase config push` dengan berkas ini.
   "$schema": "https://supabase.com/schemas/config/v1.json",
   "project_id": "kantongin-lokal",
   "api": {
@@ -10,5 +10,8 @@
     "port": 54322,
     // Samakan dengan hasil `show server_version;` di proyek asli.
     "major_version": 17
+  },
+  "functions": {
+    "scan-receipt": { "verify_jwt": true }
   }
 }

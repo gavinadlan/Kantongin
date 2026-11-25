@@ -24,7 +24,8 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
 - F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
-- Berikutnya: Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- Fase B: B1 dan B2 selesai; B3 menunggu pengguna mengisi secret dan men-deploy fungsi.
+- Berikutnya: lanjutan Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -430,10 +431,8 @@ Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field
 - [ ] **[BERHENTI: pengguna]** Buat API key gratis di Google AI Studio (`aistudio.google.com` → Get API key; login akun Google, tanpa
   kartu, **jangan** menautkan akun penagihan agar tetap di paket gratis). Catat juga ID model Flash/Flash-Lite yang tersedia. Jangan tempel
   key ke chat, kode, atau `.env` aplikasi. Key hanya dipakai di langkah B3 sebagai secret Edge Function.
-- [ ] **[BERHENTI: pengguna]** Di folder proyek: `npx supabase init` (karena belum ada `supabase/config.toml`; tidak mengubah migrasi),
-  `npx supabase login`, lalu `npx supabase link --project-ref <ID proyek>` (password database boleh dikosongkan). Cek dengan
-  `npx supabase secrets list`. Jangan jalankan `supabase db push` atau `supabase db reset` (lihat aturan riwayat migrasi di atas).
-  Instruksi lengkap untuk pengguna sudah ditulis di sesi B0.
+- [ ] **[BERHENTI: pengguna]** `npx supabase login`. `init` dan `link` tidak diperlukan (`supabase/config.jsonc` sudah ada; deploy memakai
+  `--project-ref`). Jangan jalankan `supabase db push` (lihat aturan riwayat migrasi di atas).
 
 ## B1. Migrasi `supabase/migrations/0005_receipts.sql`
 - [x] Bucket privat `receipts` dengan batas 5 MB dan tipe `image/jpeg, image/png, image/webp`, plus kebijakan folder milik sendiri
@@ -478,7 +477,7 @@ Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field
 Ganti placeholder 501. Tambahkan `supabase/functions/_shared/cors.ts` (header CORS + penanganan `OPTIONS`).
 Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`.
 
-- [ ] Alur permintaan `POST { receipt_id }`:
+- [x] Alur permintaan `POST { receipt_id }`:
   1. Ambil `Authorization`; buat klien Supabase dengan token pengguna, `auth.getUser()`; gagal → 401.
   2. Baca baris `receipts` lewat klien pengguna (RLS memastikan miliknya); tidak ada → 404; status bukan `processing` → 409.
   3. Panggil `consume_scan(user, limit)` lewat klien service role (limit dari secret `SCAN_DAILY_LIMIT`, default 10). Hasil `null` → 429 dengan
@@ -494,7 +493,7 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
      hapus lalu isi ulang `receipt_items`. Cocokkan `suggested_category` ke `categories` (kategori sistem + milik pengguna) berdasarkan nama; tidak cocok → `null`.
   8. Jika langkah 5–7 gagal: `refund_scan`, set `status='failed'` dan `error_message` singkat (tanpa isi gambar), balas 502/422.
   9. Balas `{ receipt_id, status, warnings: string[] }`.
-- [ ] Skema keluaran (semua uang integer rupiah, `null` bila tidak terbaca; sesuaikan sintaks nullable dengan yang didukung Gemini):
+- [x] Skema keluaran (semua uang integer rupiah, `null` bila tidak terbaca; sesuaikan sintaks nullable dengan yang didukung Gemini):
   ```json
   { "type": "object", "required": ["items", "total"], "properties": {
     "merchant": { "type": ["string","null"] },
@@ -507,21 +506,31 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
     "rounding": { "type": ["integer","null"] }, "total": { "type": "integer" },
     "suggested_category": { "type": ["string","null"] }, "confidence": { "type": "number", "minimum": 0, "maximum": 1 } } }
   ```
-- [ ] Prompt sistem (Bahasa Indonesia, singkat): ekstrak hanya yang tercetak di struk; jangan menebak angka; titik adalah pemisah ribuan;
+- [x] Prompt sistem (Bahasa Indonesia, singkat): ekstrak hanya yang tercetak di struk; jangan menebak angka; titik adalah pemisah ribuan;
   diskon dan pembulatan dicatat terpisah; `total` adalah jumlah akhir yang dibayar; `suggested_category` dipilih dari daftar nama kategori
   pengeluaran pengguna yang disisipkan di prompt; bila bukan struk, kembalikan `items: []` dan `total: 0`.
-- [ ] Jangan `console.log` gambar, base64, atau isi respons model. Log cukup berisi receipt_id, status, dan durasi.
+- [x] Jangan `console.log` gambar, base64, atau isi respons model. Log cukup berisi receipt_id, status, dan durasi.
+
+Penyesuaian B2 (2026-11-25), belum diuji ke Gemini atau Supabase asli:
+- Foto, struk, dan item diakses lewat klien **pengguna** (RLS), bukan service role: pengguna bisa mengubah `image_path` barisnya sendiri,
+  jadi unduhan service role akan membuka foto orang lain. Service role hanya untuk kuota.
+- Alur kuota ada di `_shared/scan.ts`, logika murni di `_shared/receipt.ts` (termasuk `reconcileReceipt`); dites vitest.
+- 503 `ai_busy` membiarkan status `processing`, jadi `receipt_id` yang sama bisa dicoba lagi. Dua permintaan bersamaan: hanya satu yang
+  menyimpan, yang lain 409. Skema dikirim sebagai `responseJsonSchema`, `thinkingLevel` `LOW`.
+- `warnings`: `no_items`, `total_mismatch`, `no_date`. Dependensi ditulis di `scan-receipt/deno.json`.
 
 ## B3. Deploy fungsi
 - [ ] **[BERHENTI: pengguna]** Jalankan berurutan (agen menuliskan perintah persis dengan ID proyek pengguna, tanpa key):
   ```bash
-  npx supabase secrets set GEMINI_API_KEY=<key-anda> GEMINI_MODEL=<id-model-dari-ai-studio> SCAN_DAILY_LIMIT=10
-  npx supabase functions deploy scan-receipt
+  npx supabase login
+  npx supabase functions deploy scan-receipt --project-ref <ID proyek>
   ```
-  Konfigurasi `[functions.scan-receipt] verify_jwt = true` di `supabase/config.toml` bila berkas itu dibuat.
+  Secret `GEMINI_API_KEY`, `GEMINI_MODEL`, `SCAN_DAILY_LIMIT` diisi di Dashboard > Edge Functions > Secrets (tidak masuk riwayat terminal).
+  `link` dan `init` tidak diperlukan (`--project-ref`).
+  `verify_jwt` sudah `true` di `supabase/config.jsonc`.
 
 ## B4. Klien: logika murni dan API
-- [ ] `src/features/receipts/reconcile.ts` + test: `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →
+- [ ] `src/features/receipts/reconcile.ts` (fungsi dan test sudah ada di `supabase/functions/_shared/receipt.ts`; pindahkan atau pakai ulang, jangan ditulis dua kali): `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →
   `{ expectedTotal, diff, ok }` dengan `expectedTotal = Σitems + tax + service − discount + rounding`; `ok` bila `|diff| <= toleransi` (default Rp100,
   karena pembulatan struk). Sertakan test untuk struk pas, selisih kecil, selisih besar, dan nilai `null`.
 - [ ] `src/features/receipts/prepare.ts`: kecilkan gambar dengan `expo-image-manipulator` (lebar 1200 px, JPEG 0.7); target di bawah 1,5 MB.
@@ -751,8 +760,8 @@ F2b. Tes SQL (bisa sesi terpisah)
   dianggap lulus hanya bila keluaran memuat `LULUS:` dan tidak memuat `GAGAL`. Taruh skripnya di `scripts/run-sql-tests.sh`.
   Catatan: run pertama hijau 2026-11-25 (1 menit 24 detik; claim_guest 19 dan group_hardening 40 skenario LULUS).
   `supabase/config.jsonc` hanya untuk lokal (Postgres 17, samakan dengan proyek asli).
-- [ ] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
-  (`workflow_dispatch`), jangan dihapus. Per 2026-11-25 baru satu run (hijau, cepat), jadi job tetap otomatis; pantau run berikutnya.
+- [x] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
+  (`workflow_dispatch`), jangan dihapus. Stabil: hijau pada `a78463d` dan `ce01701`, jadi job tetap otomatis. Postgres proyek 17.11 (cocok).
 
 - [x] **[BERHENTI: pengguna]** F2a: run pertama hijau 2026-11-25.
 - [x] **[BERHENTI: pengguna]** F2b (run pertama hijau 2026-11-25): minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
