@@ -22,7 +22,8 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Belum ada: scan struk, rilis beta, mode offline, insight.
 - Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
-- Berikutnya: F2 (CI, dimajukan dari Fase F), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
+- Berikutnya: F2b (tes SQL di CI), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -737,7 +738,7 @@ F2b. Tes SQL (bisa sesi terpisah)
 - [ ] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
   (`workflow_dispatch`), jangan dihapus.
 
-- [ ] **[BERHENTI: pengguna]** Minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
+- [x] **[BERHENTI: pengguna]** (F2a: run pertama hijau 2026-11-25; ulangi setelah F2b) Minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
   pengguna menempel log langkah yang gagal. Opsional: aktifkan *branch protection* di `main` agar merge butuh CI hijau
   (Settings → Branches).
 
