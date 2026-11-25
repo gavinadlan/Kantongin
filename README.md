@@ -26,7 +26,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
 | Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
-| Pemeriksaan otomatis (CI): cek tipe, unit test, export web | Siap (run pertama hijau). Tes SQL belum (F2b) |
+| Pemeriksaan otomatis (CI): cek tipe, unit test, export web | Siap (run pertama hijau). Tes SQL sudah ditulis, menunggu run pertama |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 
 ## Menjalankan
@@ -91,7 +91,8 @@ npx expo export --platform web   # build PWA ke folder dist/
 
 ## Pemeriksaan otomatis
 Setiap push dan pull request diperiksa GitHub Actions (`.github/workflows/ci.yml`): pasang dependensi dengan `npm ci`, cek tipe,
-unit test, dan export web dengan nilai Supabase palsu. Untuk melihat hasilnya, buka tab **Actions** di GitHub, pilih run terbaru,
+unit test, dan export web dengan nilai Supabase palsu. Job **Tes SQL** menjalankan semua migrasi dan `supabase/tests/*.sql` di
+Supabase lokal sementara milik runner, tidak pernah di proyek Supabase asli (manual: `scripts/run-sql-tests.sh`, setelah `supabase start`). Untuk melihat hasilnya, buka tab **Actions** di GitHub, pilih run terbaru,
 lalu klik langkah bertanda merah untuk membaca lognya. Sebelum push, jalankan `npm run check` untuk cek tipe dan unit test di laptop.
 
 ## Build APK untuk dibagikan (Android)

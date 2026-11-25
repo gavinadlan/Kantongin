@@ -1,0 +1,14 @@
+{
+  // Hanya untuk Supabase lokal (CI). Jangan jalankan `supabase config push` dengan berkas ini.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "kantongin-lokal",
+  "api": {
+    // Migrasi mengandalkan hak akses bawaan Supabase untuk tabel baru di skema public.
+    "auto_expose_new_tables": true
+  },
+  "db": {
+    "port": 54322,
+    // Samakan dengan hasil `show server_version;` di proyek asli.
+    "major_version": 17
+  }
+}

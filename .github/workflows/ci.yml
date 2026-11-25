@@ -35,3 +35,20 @@ jobs:
           # Nilai palsu: export tidak menghubungi Supabase. Jangan ganti dengan nilai asli.
           EXPO_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+
+  # Supabase lokal sementara di runner. Jangan tambahkan link, db push, atau secret proyek asli.
+  sql:
+    name: Tes SQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+      - name: Mulai Supabase lokal (menjalankan semua migrasi)
+        run: supabase start -x studio,imgproxy,mailpit,postgres-meta,postgrest,edge-runtime,logflare,vector,supavisor
+      - name: Tes SQL
+        run: scripts/run-sql-tests.sh
