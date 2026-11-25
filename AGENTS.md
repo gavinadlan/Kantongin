@@ -49,7 +49,7 @@ halaman di `app/` hanya merakit.
 1. **Uang = bilangan bulat rupiah** di sisi aplikasi. Jangan pakai float untuk hitungan uang. Nilai `NUMERIC` dari
    database bisa datang sebagai string: selalu lewatkan ke `fromDb()` di `src/lib/money.ts`. Tampilkan dengan `formatRupiah()`.
 2. **Keamanan data**: semua tabel memakai Row Level Security. Jangan menonaktifkan RLS dan jangan memakai
-   service-role key di aplikasi. Variabel `EXPO_PUBLIC_*` terlihat publik; rahasia (mis. `ANTHROPIC_API_KEY`) hanya
+   service-role key di aplikasi. Variabel `EXPO_PUBLIC_*` terlihat publik; rahasia (mis. `GEMINI_API_KEY`) hanya
    boleh jadi *secret* Edge Function (`supabase secrets set`). Jangan pernah mencetak, men-commit, atau menaruh
    rahasia di kode. `.env` tidak boleh di-commit.
 3. **Angka dihitung kode/SQL, bukan LLM.** Model bahasa hanya menulis narasi atau mengekstrak teks dari gambar,

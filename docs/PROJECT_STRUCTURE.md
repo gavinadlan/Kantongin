@@ -108,10 +108,10 @@ npx expo start
 EXPO_PUBLIC_SUPABASE_URL=
 EXPO_PUBLIC_SUPABASE_ANON_KEY=
 # Hanya di sisi server (Supabase secrets), JANGAN masuk ke app:
-# ANTHROPIC_API_KEY=
+# GEMINI_API_KEY=
 ```
 
-Simpan API key LLM sebagai **secret Edge Function** (`supabase secrets set ANTHROPIC_API_KEY=...`). Aplikasi tidak pernah memegang key tersebut.
+Simpan API key LLM sebagai **secret Edge Function** (`supabase secrets set GEMINI_API_KEY=...`). Aplikasi tidak pernah memegang key tersebut.
 
 ## 3. Alur Teknis Fitur Utama
 

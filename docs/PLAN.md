@@ -23,14 +23,15 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
-- Berikutnya: F2b (tes SQL di CI), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- F2b (tes SQL di CI) sudah ditulis; menunggu run pertama di GitHub.
+- Berikutnya: pastikan run F2b hijau, lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
 | Fase | Isi | Butuh online | Butuh dari pengguna |
 | --- | --- | --- | --- |
 | A | Patungan | ya | jalankan SQL migrasi, uji dengan 2 akun |
-| B | Scan struk | ya | API key Anthropic, login Supabase CLI, deploy fungsi |
+| B | Scan struk | ya | API key Gemini (gratis, Google AI Studio), login Supabase CLI, deploy fungsi |
 | C | Mode offline (transaksi, dompet, budget) | tidak | uji di HP fisik |
 | D | Insight dan saran hemat | ya | API key (sama dengan B), jalankan SQL |
 
@@ -407,16 +408,28 @@ Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field
 **Keputusan desain**
 - Kunci API **hanya** di Edge Function (secret). Aplikasi tidak pernah memanggil API model langsung.
 - Hasil model **tidak pernah disimpan sebagai transaksi otomatis**. Selalu lewat layar review (aturan 3 di `AGENTS.md`).
-- Gunakan *tool use* dengan `tool_choice` dipaksa agar keluaran selalu JSON sesuai skema, lalu divalidasi lagi dengan Zod.
-- Model dibaca dari secret `ANTHROPIC_MODEL`; default `claude-haiku-5-5` (hemat). Jika akurasi di uji B8 di bawah target, naikkan ke
-  model yang lebih kuat (mis. `claude-sonnet-5-5`) tanpa mengubah kode.
+- **Penyedia model: Google Gemini API, paket gratis** (keputusan pengguna 2026-11-25: tanpa biaya API tambahan, tidak memakai Claude
+  API). Paket gratis Gemini tidak butuh kartu, tapi batasnya per proyek Google (per menit dan per hari, reset tengah malam waktu
+  Pasifik) dan model bisa berganti. Panggilan model dibungkus di **satu berkas** `supabase/functions/_shared/ai.ts`
+  (`extractReceipt(image, mime, prompt, schema)`), agar ganti penyedia atau naik ke paket berbayar cukup mengubah berkas itu dan secret.
+- Keluaran terstruktur: mode JSON Gemini (`generationConfig.responseMimeType = "application/json"` + skema respons), lalu **selalu**
+  divalidasi lagi dengan Zod. Agen wajib memeriksa nama field skema dan endpoint di dokumentasi resmi `ai.google.dev/gemini-api/docs`
+  saat mengerjakan B2, karena API ini sering berubah.
+- Model dibaca dari secret `GEMINI_MODEL` (salin ID persis dari Google AI Studio; pilih model Flash atau Flash-Lite yang tersedia di
+  paket gratis dan bisa membaca gambar). Jika akurasi di uji B8 di bawah target, ganti ke model Flash yang lebih kuat tanpa mengubah kode.
+- **Privasi:** di paket gratis, Google boleh memakai isi permintaan (termasuk foto struk) untuk memperbaiki produknya; di paket berbayar
+  tidak. Untuk pengembangan dan uji pribadi ini diterima pengguna. **Sebelum beta (Fase R)** pengguna memutuskan: tetap gratis dan
+  menyebutkannya jelas di kebijakan privasi (R3) dan di layar scan, atau naik ke paket berbayar. Jangan kirim data selain gambar struk
+  dan daftar nama kategori (tanpa nama, email, atau saldo pengguna).
+- Batas gratis bisa habis lebih dulu dari kuota `consume_scan`. Error 429 dari Gemini → `refund_scan` lalu balas 503
+  `{ error: "ai_busy" }`; aplikasi menampilkan "Layanan scan sedang penuh, coba lagi nanti atau isi manual".
 - Struk Indonesia: pemisah ribuan titik (`15.000`), ada PPN (11% atau 12%), service charge, baris "pembulatan", item bisa dua baris
   (nama lalu qty × harga). Semua uang keluar sebagai **bilangan bulat rupiah**.
 
 ## B0. Yang harus disiapkan pengguna (agen hanya menjelaskan)
-- [ ] **[BERHENTI: pengguna]** Buat API key di platform.claude.com (dulu console.anthropic.com; penagihan API terpisah dari langganan
-  Claude; pasang batas pengeluaran bulanan). Jangan tempel key ke chat, kode, atau `.env` aplikasi. Key hanya dipakai di langkah B3
-  sebagai secret Edge Function.
+- [ ] **[BERHENTI: pengguna]** Buat API key gratis di Google AI Studio (`aistudio.google.com` → Get API key; login akun Google, tanpa
+  kartu, **jangan** menautkan akun penagihan agar tetap di paket gratis). Catat juga ID model Flash/Flash-Lite yang tersedia. Jangan tempel
+  key ke chat, kode, atau `.env` aplikasi. Key hanya dipakai di langkah B3 sebagai secret Edge Function.
 - [ ] **[BERHENTI: pengguna]** Di folder proyek: `npx supabase init` (karena belum ada `supabase/config.toml`; tidak mengubah migrasi),
   `npx supabase login`, lalu `npx supabase link --project-ref <ID proyek>` (password database boleh dikosongkan). Cek dengan
   `npx supabase secrets list`. Jangan jalankan `supabase db push` atau `supabase db reset` (lihat aturan riwayat migrasi di atas).
@@ -471,16 +484,16 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
   3. Panggil `consume_scan(user, limit)` lewat klien service role (limit dari secret `SCAN_DAILY_LIMIT`, default 10). Hasil `null` → 429 dengan
      `{ error: "daily_limit", limit }`.
   4. Unduh gambar dari Storage (service role) dan ubah ke base64 dengan `encodeBase64` (jangan `String.fromCharCode(...bytes)`, bisa meledakkan stack).
-  5. `POST https://api.anthropic.com/v1/messages` dengan header `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json`.
-     Isi: `model`, `max_tokens: 2000`, `system` (prompt di bawah), satu `tool` bernama `save_receipt` dengan `input_schema` di bawah,
-     `tool_choice: { type: "tool", name: "save_receipt" }`, `messages: [{ role: "user", content: [{ type: "image", source: { type: "base64",
-     media_type: "image/jpeg", data } }, { type: "text", text: "Ekstrak struk ini." }] }]`. Batasi waktu tunggu 25 detik.
-  6. Ambil blok `tool_use`, validasi dengan Zod, bulatkan semua uang ke integer, hitung peringatan (lihat B4 `reconcile`).
+  5. Panggil `extractReceipt` dari `_shared/ai.ts`: `POST` ke endpoint `generateContent` Gemini untuk model `GEMINI_MODEL`, key di header
+     (bukan di URL, agar tidak tercatat di log), isi: instruksi sistem (prompt di bawah), gambar base64 `image/jpeg` + teks "Ekstrak struk ini.",
+     keluaran JSON dengan skema di bawah, suhu rendah. Batasi waktu tunggu 25 detik. Format persis: cek dokumentasi resmi (lihat keputusan desain).
+  6. Ambil teks JSON dari kandidat pertama, `JSON.parse`, validasi dengan Zod, bulatkan semua uang ke integer, hitung peringatan (lihat B4 `reconcile`).
+     Respons diblokir filter keamanan atau tanpa kandidat → perlakukan sebagai gagal baca (langkah 8).
   7. Simpan: `update receipts` (merchant, receipt_date, subtotal, tax, service_charge, discount, total, `raw_result`, status `needs_review`),
      hapus lalu isi ulang `receipt_items`. Cocokkan `suggested_category` ke `categories` (kategori sistem + milik pengguna) berdasarkan nama; tidak cocok → `null`.
   8. Jika langkah 5–7 gagal: `refund_scan`, set `status='failed'` dan `error_message` singkat (tanpa isi gambar), balas 502/422.
   9. Balas `{ receipt_id, status, warnings: string[] }`.
-- [ ] `input_schema` (semua uang integer rupiah, `null` bila tidak terbaca):
+- [ ] Skema keluaran (semua uang integer rupiah, `null` bila tidak terbaca; sesuaikan sintaks nullable dengan yang didukung Gemini):
   ```json
   { "type": "object", "required": ["items", "total"], "properties": {
     "merchant": { "type": ["string","null"] },
@@ -501,7 +514,7 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
 ## B3. Deploy fungsi
 - [ ] **[BERHENTI: pengguna]** Jalankan berurutan (agen menuliskan perintah persis dengan ID proyek pengguna, tanpa key):
   ```bash
-  npx supabase secrets set ANTHROPIC_API_KEY=<key-anda> ANTHROPIC_MODEL=claude-haiku-5-5 SCAN_DAILY_LIMIT=10
+  npx supabase secrets set GEMINI_API_KEY=<key-anda> GEMINI_MODEL=<id-model-dari-ai-studio> SCAN_DAILY_LIMIT=10
   npx supabase functions deploy scan-receipt
   ```
   Konfigurasi `[functions.scan-receipt] verify_jwt = true` di `supabase/config.toml` bila berkas itu dibuat.
@@ -642,7 +655,7 @@ Aturan inti (nomor 3 di `AGENTS.md`): **semua angka dihitung kode**; model bahas
 
 ## D3. Edge Function `supabase/functions/generate-insights/index.ts`
 - [ ] `POST { month?: "YYYY-MM-01" }`: autentikasi pengguna → `consume_insight` (batas 5/hari) → ambil data lewat klien pengguna → hitung dengan `_shared/insights.ts`
-  → minta model (secret `ANTHROPIC_API_KEY` yang sama; model murah) menulis narasi dari `payload` → `narrativeIsSafe` → upsert ke `insights`
+  → minta model (lewat `_shared/ai.ts`, secret `GEMINI_API_KEY` yang sama) menulis narasi dari `payload` → `narrativeIsSafe` → upsert ke `insights`
   (`kind`: `monthly_summary`, `anomaly`, `budget_suggestion`, `forecast`, `subscription`). Gagal memanggil model → tetap simpan dengan narasi templat.
 - [ ] **[BERHENTI: pengguna]** `npx supabase functions deploy generate-insights`.
 - [ ] Penjadwalan otomatis bulanan di luar cakupan awal; insight dibuat saat pengguna membuka tab dan belum ada untuk bulan terakhir, atau menekan **Perbarui**.
@@ -731,14 +744,17 @@ F2a. Pemeriksaan aplikasi
 - [x] README: lencana status CI dan satu paragraf "Pemeriksaan otomatis" (apa yang dicek, cara melihat hasil di tab Actions).
 
 F2b. Tes SQL (bisa sesi terpisah)
-- [ ] Job kedua: Supabase lokal di runner (`supabase/setup-cli` lalu `supabase start` / `supabase db reset` **lokal**, yang menjalankan
+- [x] Job kedua: Supabase lokal di runner (`supabase/setup-cli` lalu `supabase start` / `supabase db reset` **lokal**, yang menjalankan
   semua migrasi berurutan di database sementara milik runner). Ini **bukan** proyek Supabase pengguna dan tidak memakai `db push` atau `link`.
-- [ ] Jalankan `supabase/tests/*.sql` dengan `psql` ke database lokal itu. Tes sengaja diakhiri error berisi ringkasan, jadi skrip
+- [x] Jalankan `supabase/tests/*.sql` dengan `psql` ke database lokal itu. Tes sengaja diakhiri error berisi ringkasan, jadi skrip
   dianggap lulus hanya bila keluaran memuat `LULUS:` dan tidak memuat `GAGAL`. Taruh skripnya di `scripts/run-sql-tests.sh`.
+  Catatan: job `sql` belum pernah dijalankan; skrip diuji agen dengan `psql` tiruan, database hanya ada di runner.
+  `supabase/config.jsonc` hanya untuk lokal (Postgres 17, samakan dengan proyek asli).
 - [ ] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
   (`workflow_dispatch`), jangan dihapus.
 
-- [x] **[BERHENTI: pengguna]** (F2a: run pertama hijau 2026-11-25; ulangi setelah F2b) Minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
+- [x] **[BERHENTI: pengguna]** F2a: run pertama hijau 2026-11-25.
+- [ ] **[BERHENTI: pengguna]** F2b: minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
   pengguna menempel log langkah yang gagal. Opsional: aktifkan *branch protection* di `main` agar merge butuh CI hijau
   (Settings → Branches).
 

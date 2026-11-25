@@ -4,7 +4,7 @@
 //  2. Cek batas harian di tabel ai_usage.
 //  3. Ambil foto dari Storage, kirim ke model dengan kemampuan baca gambar.
 //  4. Simpan hasil ke receipts + receipt_items (status needs_review).
-// Kunci API disimpan sebagai secret: `supabase secrets set ANTHROPIC_API_KEY=...`
+// Kunci API disimpan sebagai secret: `supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=... (lihat docs/PLAN.md Fase B)`
 Deno.serve(() =>
   new Response(JSON.stringify({ error: 'not_implemented' }), {
     status: 501,
