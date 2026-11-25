@@ -26,7 +26,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
 | Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
-| Pemeriksaan otomatis (CI): cek tipe, unit test, export web | Siap (run pertama hijau). Tes SQL sudah ditulis, menunggu run pertama |
+| Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 
 ## Menjalankan

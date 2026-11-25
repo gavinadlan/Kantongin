@@ -23,8 +23,8 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
-- F2b (tes SQL di CI) sudah ditulis; menunggu run pertama di GitHub.
-- Berikutnya: pastikan run F2b hijau, lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
+- Berikutnya: Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -415,7 +415,7 @@ Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field
 - Keluaran terstruktur: mode JSON Gemini (`generationConfig.responseMimeType = "application/json"` + skema respons), lalu **selalu**
   divalidasi lagi dengan Zod. Agen wajib memeriksa nama field skema dan endpoint di dokumentasi resmi `ai.google.dev/gemini-api/docs`
   saat mengerjakan B2, karena API ini sering berubah.
-- Model dibaca dari secret `GEMINI_MODEL` (salin ID persis dari Google AI Studio; pilih model Flash atau Flash-Lite yang tersedia di
+- Model dibaca dari secret `GEMINI_MODEL`, pilihan awal `gemini-3.8-flash` (GA, menerima gambar; diputuskan 2026-11-25). Bila tidak tersedia di paket gratis proyek pengguna, salin ID persis dari Google AI Studio; pilih model Flash atau Flash-Lite yang tersedia di
   paket gratis dan bisa membaca gambar). Jika akurasi di uji B8 di bawah target, ganti ke model Flash yang lebih kuat tanpa mengubah kode.
 - **Privasi:** di paket gratis, Google boleh memakai isi permintaan (termasuk foto struk) untuk memperbaiki produknya; di paket berbayar
   tidak. Untuk pengembangan dan uji pribadi ini diterima pengguna. **Sebelum beta (Fase R)** pengguna memutuskan: tetap gratis dan
@@ -486,7 +486,8 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
   4. Unduh gambar dari Storage (service role) dan ubah ke base64 dengan `encodeBase64` (jangan `String.fromCharCode(...bytes)`, bisa meledakkan stack).
   5. Panggil `extractReceipt` dari `_shared/ai.ts`: `POST` ke endpoint `generateContent` Gemini untuk model `GEMINI_MODEL`, key di header
      (bukan di URL, agar tidak tercatat di log), isi: instruksi sistem (prompt di bawah), gambar base64 `image/jpeg` + teks "Ekstrak struk ini.",
-     keluaran JSON dengan skema di bawah, suhu rendah. Batasi waktu tunggu 25 detik. Format persis: cek dokumentasi resmi (lihat keputusan desain).
+     keluaran JSON dengan skema di bawah, tingkat berpikir (thinking level) rendah agar cepat. **Jangan** kirim `temperature`, `top_p`,
+     `top_k`, atau `candidate_count`: tidak didukung lagi sejak Gemini 3. Batasi waktu tunggu 25 detik. Format persis: cek dokumentasi resmi (lihat keputusan desain).
   6. Ambil teks JSON dari kandidat pertama, `JSON.parse`, validasi dengan Zod, bulatkan semua uang ke integer, hitung peringatan (lihat B4 `reconcile`).
      Respons diblokir filter keamanan atau tanpa kandidat → perlakukan sebagai gagal baca (langkah 8).
   7. Simpan: `update receipts` (merchant, receipt_date, subtotal, tax, service_charge, discount, total, `raw_result`, status `needs_review`),
@@ -748,13 +749,13 @@ F2b. Tes SQL (bisa sesi terpisah)
   semua migrasi berurutan di database sementara milik runner). Ini **bukan** proyek Supabase pengguna dan tidak memakai `db push` atau `link`.
 - [x] Jalankan `supabase/tests/*.sql` dengan `psql` ke database lokal itu. Tes sengaja diakhiri error berisi ringkasan, jadi skrip
   dianggap lulus hanya bila keluaran memuat `LULUS:` dan tidak memuat `GAGAL`. Taruh skripnya di `scripts/run-sql-tests.sh`.
-  Catatan: job `sql` belum pernah dijalankan; skrip diuji agen dengan `psql` tiruan, database hanya ada di runner.
+  Catatan: run pertama hijau 2026-11-25 (1 menit 24 detik; claim_guest 19 dan group_hardening 40 skenario LULUS).
   `supabase/config.jsonc` hanya untuk lokal (Postgres 17, samakan dengan proyek asli).
 - [ ] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
-  (`workflow_dispatch`), jangan dihapus.
+  (`workflow_dispatch`), jangan dihapus. Per 2026-11-25 baru satu run (hijau, cepat), jadi job tetap otomatis; pantau run berikutnya.
 
 - [x] **[BERHENTI: pengguna]** F2a: run pertama hijau 2026-11-25.
-- [ ] **[BERHENTI: pengguna]** F2b: minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
+- [x] **[BERHENTI: pengguna]** F2b (run pertama hijau 2026-11-25): minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
   pengguna menempel log langkah yang gagal. Opsional: aktifkan *branch protection* di `main` agar merge butuh CI hijau
   (Settings → Branches).
 
