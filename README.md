@@ -1,5 +1,7 @@
 # Kantongin
 
+[![CI](https://github.com/gavinadlan/Kantongin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gavinadlan/Kantongin/actions/workflows/ci.yml)
+
 Aplikasi pencatat keuangan (iOS, Android, web/PWA) dengan scan struk, patungan, dan saran hemat.
 Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs/DESIGN.md` (arah desain, warna, tipografi),
 `assets/brand/BRAND.md` (logo), dan PRD (dokumen terpisah).
@@ -24,6 +26,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
 | Scan struk, insight | Belum (Fase B dan D di `docs/PLAN.md`); Fase B sedang dikerjakan |
+| Pemeriksaan otomatis (CI): cek tipe, unit test, export web | Siap secara lokal; menunggu run pertama di GitHub. Tes SQL belum (F2b) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
 
 ## Menjalankan
@@ -82,8 +85,14 @@ Setelah mengubah `.env`, mulai ulang dengan `npx expo start -c`.
 ```bash
 npm run typecheck   # cek tipe TypeScript
 npm test            # unit test (logika uang dan patungan)
+npm run check       # cek tipe + unit test sekaligus
 npx expo export --platform web   # build PWA ke folder dist/
 ```
+
+## Pemeriksaan otomatis
+Setiap push dan pull request diperiksa GitHub Actions (`.github/workflows/ci.yml`): pasang dependensi dengan `npm ci`, cek tipe,
+unit test, dan export web dengan nilai Supabase palsu. Untuk melihat hasilnya, buka tab **Actions** di GitHub, pilih run terbaru,
+lalu klik langkah bertanda merah untuk membaca lognya. Sebelum push, jalankan `npm run check` untuk cek tipe dan unit test di laptop.
 
 ## Build APK untuk dibagikan (Android)
 ```bash

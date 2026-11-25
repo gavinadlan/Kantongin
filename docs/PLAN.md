@@ -22,7 +22,7 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Belum ada: scan struk, rilis beta, mode offline, insight.
 - Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
-- Berikutnya: Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- Berikutnya: F2 (CI, dimajukan dari Fase F), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -659,9 +659,11 @@ pengguna baru tanpa data melihat "Data belum cukup"; test `_shared/insights` lul
 
 # Urutan baru
 
-**UI4 → B → R → D → C.** UI4 (desain) dikerjakan dulu atas permintaan pengguna (2026-11-25). Beta dirilis setelah scan struk agar patungan dan scan struk dipakai orang nyata lebih dulu, sementara insight
+**UI4 → F2 → B → R → D → C.** UI4 (desain) dikerjakan dulu atas permintaan pengguna (2026-11-25). Beta dirilis setelah scan struk agar patungan dan scan struk dipakai orang nyata lebih dulu, sementara insight
 butuh beberapa bulan data dan mode offline paling banyak mengubah lapisan data.
-- Fase F dan G belum masuk urutan; jadwalnya diputuskan nanti.
+F2 (CI) dimajukan (2026-11-25): saat upgrade SDK 58, `npm test` rusak diam-diam karena `vite` ikut terhapus, dan baru ketahuan
+saat diperiksa manual. CI menangkap hal seperti ini di setiap push, penting karena agen bekerja tanpa diawasi.
+- Fase F (selain F2) dan G belum masuk urutan; jadwalnya diputuskan nanti.
 - Nomor migrasi di C1 dan D1 ditulis dengan urutan lama. Saat fase itu dikerjakan, pakai nomor kosong berikutnya dan perbarui judul langkahnya.
 - Tabel "Urutan dan ketergantungan" di atas tetap berlaku untuk ketergantungan antarfase.
 
@@ -687,8 +689,14 @@ Cara teknis tiap langkah diputuskan saat langkah itu dikerjakan.
 - [ ] **[BERHENTI: pengguna]** Pengguna meninjau isinya sebelum terbit.
 
 ## R4. Distribusi
-- [ ] **[BERHENTI: pengguna]** PWA di domain sendiri.
+- [ ] **[BERHENTI: pengguna]** PWA di domain sendiri. Ini juga jalur gratis untuk pengguna iPhone (Safari → Bagikan → Tambahkan ke
+  Layar Utama); cek manifest dan ikon `public/` tampil benar di iOS.
 - [ ] **[BERHENTI: pengguna]** APK lewat EAS Build, dibagikan lewat Play Console internal testing.
+- [ ] **[BERHENTI: pengguna]** iOS lewat TestFlight: butuh akun Apple Developer (USD 99/tahun) dan `npx eas-cli init` (menambah
+  `extra.eas.projectId` di `app.json`). Pengguna memutuskan apakah dan kapan mendaftar. Catatan: Expo Go dari App Store hanya mendukung
+  SDK terbaru, jadi untuk penguji di luar pengembang dipakai TestFlight atau PWA, bukan Expo Go.
+- [ ] **[BERHENTI: pengguna]** Supabase paket gratis mem-pause proyek yang tidak dipakai sekitar 7 hari (terjadi 2026-11-25). Sebelum
+  beta dibagikan, pengguna memutuskan: naik ke paket Pro, atau memantau dan memulihkan proyek secara manual.
 
 ## R5. Masukan
 - [ ] Tombol **Kirim masukan** di Pengaturan.
@@ -707,8 +715,31 @@ masukan sampai ke pengembang.
 - [ ] `supabase db push` menggantikan SQL Editor. Perbaiki riwayat migrasi dulu (lihat "Aturan khusus rencana ini").
 - [ ] Proyek Supabase terpisah untuk staging dan produksi.
 
-## F2. CI
-- [ ] GitHub Actions: `npm run typecheck`, `npm test` (vitest), export web, dan tes SQL di `supabase/tests`.
+## F2. CI (dimajukan, dikerjakan sebelum Fase B)
+Repo: `github.com/gavinadlan/Kantongin`. Belum ada folder `.github/`.
+
+F2a. Pemeriksaan aplikasi
+- [x] `.github/workflows/ci.yml`: jalan pada `push` dan `pull_request` ke semua branch. Satu job di `ubuntu-latest`, Node 22
+  (React Native 0.88 butuh Node >= 22.13; pakai `actions/setup-node` dengan `node-version: 22` dan `cache: npm`).
+- [x] Langkah: `npm ci` (memakai `.npmrc` yang sudah ada; jangan tambah `--force`), `npm run typecheck`, `npm test`, lalu
+  `CI=1 npx expo export --platform web --output-dir dist-ci`. Export tidak butuh Supabase asli: isi `EXPO_PUBLIC_SUPABASE_URL` dan
+  `EXPO_PUBLIC_SUPABASE_ANON_KEY` di workflow dengan nilai palsu yang jelas (mis. `https://ci-placeholder.supabase.co` dan `ci-placeholder`).
+  **Jangan** memakai nilai dari `.env` atau secret asli.
+- [x] Tambah skrip `"check": "npm run typecheck && npm test"` di `package.json` agar pengguna dan agen bisa menjalankan hal yang sama secara lokal.
+- [x] `concurrency` per branch (batalkan run lama saat ada push baru) dan `timeout-minutes` agar run macet tidak menghabiskan kuota.
+- [x] README: lencana status CI dan satu paragraf "Pemeriksaan otomatis" (apa yang dicek, cara melihat hasil di tab Actions).
+
+F2b. Tes SQL (bisa sesi terpisah)
+- [ ] Job kedua: Supabase lokal di runner (`supabase/setup-cli` lalu `supabase start` / `supabase db reset` **lokal**, yang menjalankan
+  semua migrasi berurutan di database sementara milik runner). Ini **bukan** proyek Supabase pengguna dan tidak memakai `db push` atau `link`.
+- [ ] Jalankan `supabase/tests/*.sql` dengan `psql` ke database lokal itu. Tes sengaja diakhiri error berisi ringkasan, jadi skrip
+  dianggap lulus hanya bila keluaran memuat `LULUS:` dan tidak memuat `GAGAL`. Taruh skripnya di `scripts/run-sql-tests.sh`.
+- [ ] Bila `supabase start` terlalu lama atau tidak stabil di Actions, catat alasannya di sini dan jadikan job ini manual
+  (`workflow_dispatch`), jangan dihapus.
+
+- [ ] **[BERHENTI: pengguna]** Minta pengguna `git push`, membuka tab **Actions** di GitHub, dan memastikan run hijau. Bila merah,
+  pengguna menempel log langkah yang gagal. Opsional: aktifkan *branch protection* di `main` agar merge butuh CI hijau
+  (Settings → Branches).
 
 ## F3. Pemantauan
 - [ ] Pemantauan error. Laporan tidak memuat nominal, nama, atau data keuangan lain.
