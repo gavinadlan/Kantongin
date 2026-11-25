@@ -1,8 +1,8 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandMark } from '@/components/BrandMark';
-import { PARENT } from '@/components/TabBar';
+import { pressTab } from '@/components/TabBar';
 import { Tappable } from '@/components/ui';
 import { font, layout, radius, spacing, strokeWidth, useTheme } from '@/constants/theme';
 
@@ -10,7 +10,7 @@ import { font, layout, radius, spacing, strokeWidth, useTheme } from '@/constant
  * Navigasi kiri untuk layar lebar (expanded): logo di atas, lalu menu vertikal.
  * Menu aktif: pil kuning bertepi tebal (sama dengan tab bawah).
  */
-export function Sidebar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function Sidebar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -29,18 +29,12 @@ export function Sidebar({ state, descriptors, navigation }: BottomTabBarProps) {
       <View style={{ marginBottom: spacing.xl }}>
         <BrandMark size={132} />
       </View>
-      {state.routes.map((route) => {
+      {state.routes.map((route, index) => {
         const { options } = descriptors[route.key];
-        // Layar tersembunyi (href: null) tidak tampil di menu; menu induknya yang aktif.
-        if (StyleSheet.flatten(options.tabBarItemStyle)?.display === 'none') return null;
-        const current = state.routes[state.index].name;
-        const focused = (PARENT[current] ?? current) === route.name;
+        const focused = index === state.index;
         const label = options.title ?? route.name;
         const color = focused ? t.onTile : t.muted;
-        const onPress = () => {
-          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (current !== route.name && !event.defaultPrevented) navigation.navigate(route.name, route.params);
-        };
+        const onPress = () => pressTab({ emitter, navigateToTab }, route.key, focused);
         return (
           <Tappable
             key={route.key}

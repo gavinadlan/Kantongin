@@ -183,7 +183,7 @@ export default function Groups() {
               {title}
             </View>
           }
-          ListEmptyComponent={empty}
+          ListEmptyComponent={empty ?? undefined}
           renderItem={({ item, index }) => groupCard(item, index)}
         />
       </KeyboardAvoidingView>

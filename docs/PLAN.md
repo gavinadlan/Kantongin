@@ -21,7 +21,8 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Migrasi `0001`–`0007` sudah dijalankan pengguna di Supabase (`0005` scan struk, `0006` pengerasan patungan A9, `0007` tautkan tamu A10).
 - Belum ada: scan struk, rilis beta, mode offline, insight.
 - Desain baru "kartun tegas": semua layar sudah ditata ulang (UI4-1 sampai UI4-7). Tinggal pengecekan di HP oleh pengguna (UI4-8).
-- Berikutnya: Fase UI4 (desain), lalu Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
+- Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
+- Berikutnya: Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
 
@@ -296,7 +297,7 @@ Hanya tampilan. Akar masalah: `Screen` di expanded selalu rata kiri, padahal lay
 - [x] `ShellContext` (default false; true dari `app/(tabs)/_layout.tsx` hanya saat sidebar tampil). `Screen`: dalam shell + expanded =
   rata kiri; lainnya di tengah (form 560, login/gabung 440 lewat `maxWidth`, 1040 bila `wide`).
 - [x] Budget (`app/(tabs)/budget.tsx`) dan detail grup (`app/(tabs)/group/[id].tsx`) pindah ke `(tabs)` sebagai layar tersembunyi
-  (`href: null`); URL tetap `/budget` dan `/group/<id>`. Sidebar menandai menu induk (Beranda, Patungan). Tombol kembali di header
+  (`href: null`); URL tetap `/budget` dan `/group/<id>`. (SDK 58: diganti stack di dalam tab `(home)` dan `(groups)`, lihat AGENTS.md.) Sidebar menandai menu induk (Beranda, Patungan). Tombol kembali di header
   compact/medium (`HeaderBack`, tanpa riwayat ke `/` atau `/groups`); di expanded header disembunyikan dan judul ada di isi.
   `backBehavior="history"`. Entri Stack lama dihapus. Tautan undangan `/group/join/<kode>`, `/group/new-expense`, dan `router.push`
   ke `/budget` serta `/group/<id>` tetap. Belum masuk di dalam shell kini diarahkan ke `/login?next=<halaman>`.
@@ -354,7 +355,7 @@ dari pengguna ada di `docs/design-ref/contoh-1-*.jpg` dan `contoh-2-*.jpg`. Bera
 - [x] Konfirmasi hapus tetap di dalam halaman (bukan `Alert`), tampil di dalam kartu baris itu.
 - [x] Layar kosong: `Card` warna `mint` + kalimat ajakan + tombol Catat transaksi.
 
-## UI4-3. Patungan: daftar grup (`app/(tabs)/groups.tsx`)
+## UI4-3. Patungan: daftar grup (`app/(tabs)/(groups)/groups.tsx`)
 - [x] Tiap grup = `Card` bertepi tebal yang bisa diketuk. Di kiri, kotak inisial grup (warna bergilir `yellow`/`aqua`/`sky`/`mint`
   berdasarkan urutan, bukan acak). Di kanan, nama grup, jumlah anggota, dan `Pill` saldo Anda di grup itu (bila datanya sudah ada
   di query; jangan menambah query baru di fase ini).
@@ -365,13 +366,13 @@ dari pengguna ada di `docs/design-ref/contoh-1-*.jpg` dan `contoh-2-*.jpg`. Bera
   `useMyGroupBalances` memuat saldo semua grup dengan dua query; label dan warna di `balancePill` (+ test). Realtime dan mutasi grup
   memuat ulang keduanya (`refreshGroup`); daftar grup juga memuat ulang setiap kali mendapat fokus (`useFocusEffect`).
 
-## UI4-4. Detail grup (`app/(tabs)/group/[id].tsx`, `src/features/groups/GroupCards.tsx`)
+## UI4-4. Detail grup (`app/(tabs)/(groups)/group/[id].tsx`, `src/features/groups/GroupCards.tsx`)
 - [x] `BalanceHero`: latar berwarna sesuai saldo: `mint` bila akan menerima, `peach` bila harus membayar, `sky` bila lunas. Teks `onTile`.
 - [x] Saran pelunasan: tiap transfer satu baris di dalam `Section`, "A membayar B" + jumlah besar + tombol Tandai lunas (ghost, kecil).
 - [x] Anggota: avatar bulat berinisial (warna bergilir seperti UI4-3) + nama; tamu diberi `Pill` "Tamu".
 - [x] Undang teman: kode undangan besar di `Card` warna `yellow` + tombol Bagikan.
 
-## UI4-5. Budget (`app/(tabs)/budget.tsx`)
+## UI4-5. Budget (`app/(tabs)/(home)/budget.tsx`)
 - [x] Baris kategori "Sudah diatur" menjadi kartu kecil per kategori: nama, jumlah terpakai, `ProgressBar` 12 px, status. Latar kartu
   `peach` bila terlampaui, putih bila tidak. Pengedit tetap terbuka di bawah baris terpilih.
 - [x] "Belum diatur" tetap daftar ringkas di satu `Section`, dengan tombol teks Atur.
@@ -392,7 +393,7 @@ dari pengguna ada di `docs/design-ref/contoh-1-*.jpg` dan `contoh-2-*.jpg`. Bera
 - [x] Cari sisa gaya lama: `hairlineWidth` sebagai tepi kartu, `borderWidth: 1` pada komponen, warna hex di `app/`. Ganti dengan token.
 - [x] Kontras: teks `muted` di atas kartu berwarna diganti `onTileMuted`. Cincin fokus terlihat di semua tombol dan chip.
 - [x] Perbarui `docs/DESIGN.md` (bagian layar dan "Belum") dan README "Status", lalu centang kotak di fase ini.
-- [ ] **[BERHENTI: pengguna]** Minta pengguna mengecek di HP (Expo Go) mode terang dan gelap: bayangan kartu tampil di Android dan
+- [x] **[BERHENTI: pengguna]** Minta pengguna mengecek di HP (Expo Go) mode terang dan gelap: bayangan kartu tampil di Android dan
   iOS, tab bawah tidak tertutup gestur bar, tidak ada angka terpotong. Tunggu konfirmasi.
 
 ---
@@ -510,7 +511,7 @@ Pakai Deno: `npm:@supabase/supabase-js@2`, `npm:zod`, `jsr:@std/encoding/base64`
   karena pembulatan struk). Sertakan test untuk struk pas, selisih kecil, selisih besar, dan nilai `null`.
 - [ ] `src/features/receipts/prepare.ts`: kecilkan gambar dengan `expo-image-manipulator` (lebar 1200 px, JPEG 0.7); target di bawah 1,5 MB.
 - [ ] `src/features/receipts/api.ts`: `useScanReceipt()` → buat `receipt_id` (`Crypto.randomUUID()`), unggah ke `receipts/{user_id}/{receipt_id}.jpg`
-  (di React Native, ubah URI → `ArrayBuffer` dengan `fetch(uri).then(r => r.arrayBuffer())`; periksa dokumentasi Expo SDK 57 bila API berubah),
+  (di React Native, ubah URI → `ArrayBuffer` dengan `fetch(uri).then(r => r.arrayBuffer())`; periksa dokumentasi Expo SDK 58 bila API berubah),
   insert baris `receipts` status `processing`, panggil `supabase.functions.invoke('scan-receipt', { body: { receipt_id } })`;
   petakan 429 → "Batas scan hari ini tercapai", 422/502 → "Struk tidak terbaca, isi manual atau foto ulang". Tambah `useReceipt(id)` dan `useConfirmReceipt()`.
 

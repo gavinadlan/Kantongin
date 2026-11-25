@@ -8,7 +8,7 @@ dan centang kotak langkah di sana setelah selesai. Latar produk ada di PRD (doku
 awal di `docs/PROJECT_STRUCTURE.md`.
 
 ## Stack
-- Expo SDK 57 (React Native + TypeScript strict), Expo Router (halaman = file di `app/`), TanStack Query, Zustand, Zod.
+- Expo SDK 58 (React Native 0.88 + TypeScript strict), Expo Router (halaman = file di `app/`), TanStack Query, Zustand, Zod.
 - Supabase: PostgreSQL + Auth + Storage + Realtime + Edge Functions (Deno). Klien: `@supabase/supabase-js`.
 - Alias impor `@/` menunjuk ke `src/`.
 
@@ -23,7 +23,8 @@ CI=1 npx expo export --platform web --output-dir /tmp/kantongin-web   # cek bund
 
 ## Peta kode
 ```
-app/                     layar (Expo Router): (auth)/login, (tabs)/* (termasuk budget, group/[id]), transaction/new, group/*
+app/                     layar (Expo Router): (auth)/login, (tabs)/* dengan stack (home)/ = Beranda + budget dan
+                         (groups)/ = Patungan + group/[id]; transaction/new, group/* (form, gabung) di luar tab
 src/components/ui.tsx    komponen UI dasar (Screen, Card, Button, Input, Chip, ProgressBar, ...)
 src/constants/theme.ts   warna terang/gelap, useTheme()
 src/features/<domain>/   logika per domain: auth, wallets, transactions, budgets, groups (split.ts)
@@ -34,6 +35,15 @@ supabase/migrations/     SQL bernomor; functions/ untuk Edge Functions
 Pola yang sudah ada dan harus diikuti: hooks TanStack Query di `src/features/<domain>/api.ts`,
 logika murni yang bisa diuji di `logic.ts` / `split.ts` (tanpa impor Supabase/React), komponen tampilan terpisah,
 halaman di `app/` hanya merakit.
+
+## Catatan Expo Router 58
+- Layar detail yang harus tetap menampilkan tab bawah/sidebar ditaruh di **stack di dalam tab** (`app/(tabs)/(home)/_layout.tsx`,
+  `app/(tabs)/(groups)/_layout.tsx`), bukan sebagai tab tersembunyi `href: null`: di Router 58 tab tersembunyi yang dibuka
+  dialihkan ke tab pertama.
+- Tab bar kustom menerima `emitter` dan `navigateToTab`, bukan `navigation` (lihat `pressTab` di `src/components/TabBar.tsx`).
+- Header wajib punya `headerStyle.backgroundColor` dan `fontFamily` (pakai `headerOptions()`), kalau tidak iOS memakai header
+  transparan dan font sistem.
+- `node_modules` diinstal dengan `--legacy-peer-deps` (bentrok peer opsional `@expo/ui` dari expo-router).
 
 ## Aturan wajib (jangan dilanggar)
 1. **Uang = bilangan bulat rupiah** di sisi aplikasi. Jangan pakai float untuk hitungan uang. Nilai `NUMERIC` dari

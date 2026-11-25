@@ -1,35 +1,37 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { surface, Tappable } from '@/components/ui';
 import { font, spacing, strokeWidth, useTheme } from '@/constants/theme';
 
-/** Layar detail tersembunyi -> tab yang ditandai aktif. Dipakai juga oleh Sidebar. */
-export const PARENT: Record<string, string> = { budget: 'index', 'group/[id]': 'groups' };
+/**
+ * Tekan tab (Expo Router 58: `emitter` + `navigateToTab`, bukan `navigation`). Event `tabPress` tetap dikirim agar stack di
+ * dalam tab kembali ke layar pertamanya saat tab yang sedang aktif ditekan lagi. Dipakai juga oleh Sidebar.
+ */
+export function pressTab({ emitter, navigateToTab }: Pick<BottomTabBarProps, 'emitter' | 'navigateToTab'>, routeKey: string, focused: boolean) {
+  const event = emitter.emit({ type: 'tabPress', target: routeKey, canPreventDefault: true });
+  if (!focused && !event.defaultPrevented) navigateToTab(routeKey);
+}
 
 /**
  * Tab bawah (compact/medium): kartu putih melayang bertepi tebal; tab aktif = pil kuning bertepi tebal.
  */
-export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const current = state.routes[state.index].name;
   return (
     <View style={{ backgroundColor: t.bg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: Math.max(insets.bottom, spacing.md) }}>
       <View
         accessibilityRole="tablist"
         style={[surface(t, t.card, 4, 28), { flexDirection: 'row', padding: 6, gap: 4, maxWidth: 600, width: '100%', alignSelf: 'center' }]}
       >
-        {state.routes.map((route) => {
+        {/* state.routes hanya berisi tab yang tampil; layar detail ada di stack dalam tab, jadi tab induknya aktif. */}
+        {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
-          if (StyleSheet.flatten(options.tabBarItemStyle)?.display === 'none') return null;
-          const focused = (PARENT[current] ?? current) === route.name;
+          const focused = index === state.index;
           const label = options.title ?? route.name;
           const color = focused ? t.onTile : t.muted;
-          const onPress = () => {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (current !== route.name && !event.defaultPrevented) navigation.navigate(route.name, route.params);
-          };
+          const onPress = () => pressTab({ emitter, navigateToTab }, route.key, focused);
           return (
             <Tappable
               key={route.key}

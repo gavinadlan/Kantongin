@@ -33,7 +33,7 @@ langsung; status bar ikut mode ini.
 
 ## Bentuk
 - Kartu: garis tepi 2 px, radius 20 (kartu utama 24), bayangan `4px 4px 0` (`surface()`, `hardShadow()` di `ui.tsx`).
-  `boxShadow` butuh arsitektur baru React Native (bawaan Expo SDK 57) dan didukung web.
+  `boxShadow` butuh arsitektur baru React Native (bawaan Expo SDK 58) dan didukung web.
 - Tombol utama: latar tinta, teks putih (mode gelap: kuning, teks tinta), radius 14, tinggi 52. Tombol sekunder (`ghost`):
   putih bertepi tebal dengan bayangan 3 px. Tombol teks tanpa garis.
 - Input: putih, tepi 2 px tinta, fokus biru. Chip: pil bertepi tebal; terpilih kuning.
