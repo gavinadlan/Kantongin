@@ -43,8 +43,8 @@ it('batas harian: 429 tanpa memanggil model atau refund', async () => {
   expect(d.refund).not.toHaveBeenCalled();
 });
 
-it('Gemini 429: refund, 503 ai_busy, struk tetap bisa dicoba lagi', async () => {
-  const d = deps(fail(new AiError('busy', 'gemini 429')));
+it.each(['gemini 429', 'gemini 503'])('%s: refund, 503 ai_busy, struk tetap bisa dicoba lagi', async (message) => {
+  const d = deps(fail(new AiError('busy', message)));
   expect(await handleScan(d)).toEqual({ status: 503, body: { error: 'ai_busy' } });
   expect(d.refund).toHaveBeenCalledOnce();
   expect(d.markFailed).not.toHaveBeenCalled();

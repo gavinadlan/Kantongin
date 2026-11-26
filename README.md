@@ -25,7 +25,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Patungan: API + realtime (`src/features/groups/api.ts`), daftar/buat/gabung grup, kode undangan + Bagikan, tautan `group/join/<kode>`, detail grup (anggota, tamu, tautkan tamu ke akun, pengeluaran, saldo, Tandai lunas), form pengeluaran bersama (rata, persen, nominal), form pengeluaran bersama per item (pajak, service, diskon), hapus pengeluaran (ketuk pengeluaran, lalu konfirmasi), batalkan pelunasan (ketuk riwayat pelunasan, lalu konfirmasi) | Siap + unit test |
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
-| Scan struk: Edge Function `scan-receipt` (Gemini) | Kode siap + unit test; menunggu deploy (B3). Layar belum ada |
+| Scan struk: Edge Function `scan-receipt` (Gemini, model bawaan `gemini-3.5-flash-lite` lewat secret `GEMINI_MODEL`; cek model baru dengan `scripts/gemini-probe.mjs`, lihat `docs/PLAN.md` Fase B) | Sudah di-deploy dan diuji di proyek asli (200 dan 409) + unit test. Layar belum ada |
 | Insight | Belum (Fase D di `docs/PLAN.md`) |
 | Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |

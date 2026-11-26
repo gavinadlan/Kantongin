@@ -19,7 +19,9 @@ npx expo start -c          # jalankan dev server (QR untuk Expo Go, tekan w untu
 npm run typecheck          # tsc --noEmit
 npm test                   # vitest (logika murni)
 CI=1 npx expo export --platform web --output-dir /tmp/kantongin-web   # cek bundle; hapus hasilnya
+node scripts/gemini-probe.mjs <foto.jpg>   # uji model Gemini (env GEMINI_API_KEY, GEMINI_MODEL); dijalankan pengguna, lihat docs/PLAN.md Fase B
 ```
+Model scan bawaan: `gemini-3.5-flash-lite` (secret `GEMINI_MODEL`). `gemini-3.8-flash` membalas 503/timeout lewat API gratis.
 
 ## Peta kode
 ```

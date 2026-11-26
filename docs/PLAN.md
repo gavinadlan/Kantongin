@@ -24,7 +24,7 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
 - F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
-- Fase B: B1 dan B2 selesai; B3 menunggu pengguna mengisi secret dan men-deploy fungsi.
+- Fase B: B1, B2, dan B3 selesai; `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
 - Berikutnya: lanjutan Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
@@ -416,8 +416,17 @@ Target dari PRD: minimal 80% struk disimpan dengan koreksi paling banyak 2 field
 - Keluaran terstruktur: mode JSON Gemini (`generationConfig.responseMimeType = "application/json"` + skema respons), lalu **selalu**
   divalidasi lagi dengan Zod. Agen wajib memeriksa nama field skema dan endpoint di dokumentasi resmi `ai.google.dev/gemini-api/docs`
   saat mengerjakan B2, karena API ini sering berubah.
-- Model dibaca dari secret `GEMINI_MODEL`, pilihan awal `gemini-3.8-flash` (GA, menerima gambar; diputuskan 2026-11-25). Bila tidak tersedia di paket gratis proyek pengguna, salin ID persis dari Google AI Studio; pilih model Flash atau Flash-Lite yang tersedia di
-  paket gratis dan bisa membaca gambar). Jika akurasi di uji B8 di bawah target, ganti ke model Flash yang lebih kuat tanpa mengubah kode.
+- Model dibaca dari secret `GEMINI_MODEL`, bawaan **`gemini-3.5-flash-lite`** (diputuskan 2026-11-26). Pilihan awal `gemini-3.8-flash`
+  ditinggalkan: lewat API paket gratis model itu membalas 503 atau timeout 60 detik, padahal di AI Studio foto yang sama selesai
+  sekitar 3 detik. `scripts/gemini-probe.mjs` membuktikan masalahnya di model/jalur gratis, bukan di isi permintaan.
+  Sebelum mengganti `GEMINI_MODEL` (misalnya karena akurasi di uji B8 di bawah target), periksa model baru dengan skrip itu:
+  ```bash
+  read -s "GEMINI_API_KEY?Key Gemini: " && GEMINI_API_KEY=$GEMINI_API_KEY GEMINI_MODEL=<model> node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gemini-probe.mjs <foto.jpg>; unset GEMINI_API_KEY
+  ```
+  Model layak bila varian E (persis permintaan fungsi) `status=200`, `parseReceipt=lolos`, dan jauh di bawah 60 detik. Skrip hanya
+  mencetak nama varian, status, durasi, dan hasil validasi (tanpa key atau isi struk). Pastikan juga `thinkingLevel` `LOW` didukung model itu.
+- Gemini 500/502/503/504 diulang sekali otomatis (jeda 2 detik); bila tetap gagal diperlakukan seperti 429: `refund_scan`, balas 503
+  `ai_busy`, status struk tetap `processing`. 429 tidak diulang.
 - **Privasi:** di paket gratis, Google boleh memakai isi permintaan (termasuk foto struk) untuk memperbaiki produknya; di paket berbayar
   tidak. Untuk pengembangan dan uji pribadi ini diterima pengguna. **Sebelum beta (Fase R)** pengguna memutuskan: tetap gratis dan
   menyebutkannya jelas di kebijakan privasi (R3) dan di layar scan, atau naik ke paket berbayar. Jangan kirim data selain gambar struk
@@ -520,7 +529,7 @@ Penyesuaian B2 (2026-11-25), belum diuji ke Gemini atau Supabase asli:
 - `warnings`: `no_items`, `total_mismatch`, `no_date`. Dependensi ditulis di `scan-receipt/deno.json`.
 
 ## B3. Deploy fungsi
-- [ ] **[BERHENTI: pengguna]** Jalankan berurutan (agen menuliskan perintah persis dengan ID proyek pengguna, tanpa key):
+- [x] **[BERHENTI: pengguna]** Jalankan berurutan (agen menuliskan perintah persis dengan ID proyek pengguna, tanpa key):
   ```bash
   npx supabase login
   npx supabase functions deploy scan-receipt --project-ref <ID proyek>
@@ -528,6 +537,8 @@ Penyesuaian B2 (2026-11-25), belum diuji ke Gemini atau Supabase asli:
   Secret `GEMINI_API_KEY`, `GEMINI_MODEL`, `SCAN_DAILY_LIMIT` diisi di Dashboard > Edge Functions > Secrets (tidak masuk riwayat terminal).
   `link` dan `init` tidak diperlukan (`--project-ref`).
   `verify_jwt` sudah `true` di `supabase/config.jsonc`.
+- [x] Uji manual di proyek asli (2026-11-26): struk berstatus `processing` → 200, status `needs_review`, sekitar 10 detik dengan
+  `gemini-3.5-flash-lite`; panggilan ulang dengan `receipt_id` yang sama → 409 `already_processed`.
 
 ## B4. Klien: logika murni dan API
 - [ ] `src/features/receipts/reconcile.ts` (fungsi dan test sudah ada di `supabase/functions/_shared/receipt.ts`; pindahkan atau pakai ulang, jangan ditulis dua kali): `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →

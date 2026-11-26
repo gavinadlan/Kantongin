@@ -3,8 +3,10 @@ declare const Deno: { env: { get(name: string): string | undefined } };
 
 // Di bawah batas Edge Function (150 detik tanpa respons = 504).
 export const TIMEOUT_MS = 60_000;
+// Dua percobaan x 60 detik + jeda tetap di bawah 150 detik.
+export const RETRY_DELAY_MS = 2_000;
 
-/** busy = batas Gemini habis (429); unreadable = diblokir atau bukan JSON; failed = gangguan lain. */
+/** busy = batas Gemini habis (429) atau server Gemini sibuk (500/502/503/504); unreadable = diblokir atau bukan JSON; failed = gangguan lain. */
 export type AiErrorKind = 'busy' | 'unreadable' | 'failed';
 
 export class AiError extends Error {
@@ -21,40 +23,52 @@ export async function extractReceipt(image: string, mime: string, prompt: string
   const model = Deno.env.get('GEMINI_MODEL');
   if (!key || !model) throw new AiError('failed', 'secret GEMINI_API_KEY atau GEMINI_MODEL belum diisi');
 
-  let body: string;
-  const started = Date.now();
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: prompt }] },
-          contents: [
-            { role: 'user', parts: [{ inlineData: { mimeType: mime, data: image } }, { text: 'Ekstrak struk ini.' }] },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseJsonSchema: schema,
-            // LOW = level terendah gemini-3.8-flash; MINIMAL tidak didukung model ini (dok. Gemini, 2026-11-26).
-            thinkingConfig: { thinkingLevel: 'LOW' },
-          },
-        }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+  const request = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: prompt }] },
+      contents: [
+        { role: 'user', parts: [{ inlineData: { mimeType: mime, data: image } }, { text: 'Ekstrak struk ini.' }] },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseJsonSchema: schema,
+        // LOW didukung gemini-3.5-flash-lite (bawaan) dan gemini-3.8-flash.
+        thinkingConfig: { thinkingLevel: 'LOW' },
       },
-    );
-    // Isi balasan error sengaja tidak dibaca agar tidak masuk log.
-    if (res.status === 429) throw new AiError('busy', 'gemini 429');
-    if (!res.ok) throw new AiError('failed', `gemini ${res.status}`);
-    body = await res.text();
-  } catch (e) {
-    if (e instanceof AiError) throw e;
-    const timedOut = e instanceof Error && e.name === 'TimeoutError';
-    throw new AiError('failed', timedOut ? 'gemini timeout' : 'gemini tidak terhubung');
-  } finally {
-    // Hanya durasi; tanpa isi struk atau key.
-    console.log('gemini', `${Date.now() - started}ms`);
+    }),
+  };
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  let body = '';
+  for (let attempt = 1; ; attempt++) {
+    const started = Date.now();
+    let status = 0;
+    let ok = false;
+    try {
+      const res = await fetch(url, { ...request, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      ({ status, ok } = res);
+      // Isi balasan error sengaja tidak dibaca agar tidak masuk log.
+      if (ok) body = await res.text();
+    } catch (e) {
+      const timedOut = e instanceof Error && e.name === 'TimeoutError';
+      throw new AiError('failed', timedOut ? 'gemini timeout' : 'gemini tidak terhubung');
+    } finally {
+      // Hanya durasi; tanpa isi struk atau key.
+      console.log('gemini', `${Date.now() - started}ms`);
+    }
+    if (ok) break;
+    if (status === 429) throw new AiError('busy', 'gemini 429');
+    // Server Gemini sibuk/gangguan sementara: ulang sekali, lalu anggap sibuk (tidak menandai struk gagal).
+    if ([500, 502, 503, 504].includes(status)) {
+      if (attempt === 1) {
+        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        continue;
+      }
+      throw new AiError('busy', `gemini ${status}`);
+    }
+    throw new AiError('failed', `gemini ${status}`);
   }
 
   try {

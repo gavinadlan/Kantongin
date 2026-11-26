@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { extractReceipt, TIMEOUT_MS } from './ai';
+import { extractReceipt, RETRY_DELAY_MS, TIMEOUT_MS } from './ai';
 
 const fetchMock = vi.fn();
 let env: Record<string, string>;
@@ -13,6 +13,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   fetchMock.mockReset();
 });
 
@@ -42,11 +43,40 @@ it('menggabung potongan teks dan melewati isi berpikir', async () => {
   expect(await run()).toEqual({ total: 2 });
 });
 
-it('429 = busy, status lain = failed', async () => {
+it('429 = busy tanpa coba ulang; 4xx lain dan 501 = failed', async () => {
   fetchMock.mockResolvedValue(new Response('', { status: 429 }));
-  await expect(run()).rejects.toMatchObject({ kind: 'busy' });
-  fetchMock.mockResolvedValue(new Response('', { status: 500 }));
-  await expect(run()).rejects.toMatchObject({ kind: 'failed', message: 'gemini 500' });
+  await expect(run()).rejects.toMatchObject({ kind: 'busy', message: 'gemini 429' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  for (const status of [400, 501]) {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(new Response('', { status }));
+    await expect(run()).rejects.toMatchObject({ kind: 'failed', message: `gemini ${status}` });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each([500, 502, 503, 504])('%i dua kali = busy setelah satu coba ulang berjeda', async (status) => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(async () => new Response('', { status }));
+  const result = expect(run()).rejects.toMatchObject({ kind: 'busy', message: `gemini ${status}` });
+  await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS - 1);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await result;
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
+
+it('503 lalu 200 = berhasil di percobaan kedua', async () => {
+  vi.useFakeTimers();
+  fetchMock
+    .mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"total":3}' }] } }] }));
+  const result = run();
+  await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+  expect(await result).toEqual({ total: 3 });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
 });
 
 it('timeout, jaringan, dan secret kosong = failed', async () => {
