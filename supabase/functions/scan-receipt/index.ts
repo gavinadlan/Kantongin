@@ -30,9 +30,10 @@ async function handle(req: Request): Promise<Response> {
   if (!token) return json({ error: 'unauthorized' }, 401);
 
   const url = Deno.env.get('SUPABASE_URL')!;
+  const publishable = apiKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY');
   const auth = { persistSession: false, autoRefreshToken: false };
   // Semua data dibaca dan ditulis sebagai pengguna (RLS); kunci admin hanya untuk fungsi kuota.
-  const db = createClient(url, apiKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), {
+  const db = createClient(url, publishable, {
     auth,
     global: { headers: { Authorization: authorization } },
   });
@@ -74,8 +75,14 @@ async function handle(req: Request): Promise<Response> {
       if (error) console.error('scan-receipt', id, 'refund gagal', error.code);
     },
     async extract() {
-      const { data: image, error } = await db.storage.from('receipts').download(imagePath);
-      if (error || !image) throw new Error('unduh foto gagal');
+      // Panggil Storage langsung dengan header yang sama seperti uji manual (apikey + token pengguna, RLS Storage
+      // tetap berlaku). Lewat db.storage.download() unduhan gagal walau pengguna berhak atas fotonya.
+      const path = imagePath.split('/').map(encodeURIComponent).join('/');
+      const res = await fetch(`${url}/storage/v1/object/authenticated/receipts/${path}`, {
+        headers: { apikey: publishable, Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(`unduh foto gagal ${res.status}`);
+      const image = await res.blob();
       const { data: rows, error: categoryError } = await db
         .from('categories')
         .select('id, name')
