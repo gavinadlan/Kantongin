@@ -24,7 +24,7 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
 - F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
-- Fase B: B1, B2, dan B3 selesai; `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
+- Fase B: B1 sampai B5 selesai (B4/B5 menunggu dicoba di HP); `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
 - Berikutnya: lanjutan Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
@@ -541,20 +541,30 @@ Penyesuaian B2 (2026-11-25), belum diuji ke Gemini atau Supabase asli:
   `gemini-3.5-flash-lite`; panggilan ulang dengan `receipt_id` yang sama → 409 `already_processed`.
 
 ## B4. Klien: logika murni dan API
-- [ ] `src/features/receipts/reconcile.ts` (fungsi dan test sudah ada di `supabase/functions/_shared/receipt.ts`; pindahkan atau pakai ulang, jangan ditulis dua kali): `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →
+- [x] `src/features/receipts/reconcile.ts` (fungsi dan test sudah ada di `supabase/functions/_shared/receipt.ts`; pindahkan atau pakai ulang, jangan ditulis dua kali): `reconcileReceipt({ items, tax, serviceCharge, discount, rounding, total })` →
   `{ expectedTotal, diff, ok }` dengan `expectedTotal = Σitems + tax + service − discount + rounding`; `ok` bila `|diff| <= toleransi` (default Rp100,
   karena pembulatan struk). Sertakan test untuk struk pas, selisih kecil, selisih besar, dan nilai `null`.
-- [ ] `src/features/receipts/prepare.ts`: kecilkan gambar dengan `expo-image-manipulator` (lebar 1200 px, JPEG 0.7); target di bawah 1,5 MB.
-- [ ] `src/features/receipts/api.ts`: `useScanReceipt()` → buat `receipt_id` (`Crypto.randomUUID()`), unggah ke `receipts/{user_id}/{receipt_id}.jpg`
+- [x] `src/features/receipts/prepare.ts`: kecilkan gambar dengan `expo-image-manipulator` (lebar 1200 px, JPEG 0.7); target di bawah 1,5 MB.
+- [x] `src/features/receipts/api.ts`: `useScanReceipt()` → buat `receipt_id` (`Crypto.randomUUID()`), unggah ke `receipts/{user_id}/{receipt_id}.jpg`
   (di React Native, ubah URI → `ArrayBuffer` dengan `fetch(uri).then(r => r.arrayBuffer())`; periksa dokumentasi Expo SDK 58 bila API berubah),
   insert baris `receipts` status `processing`, panggil `supabase.functions.invoke('scan-receipt', { body: { receipt_id } })`;
   petakan 429 → "Batas scan hari ini tercapai", 422/502 → "Struk tidak terbaca, isi manual atau foto ulang". Tambah `useReceipt(id)` dan `useConfirmReceipt()`.
 
 ## B5. Layar kamera dan review
-- [ ] `app/scan/camera.tsx`: `expo-camera` (izin kamera dengan pesan jelas) + tombol **Pilih dari galeri** (`expo-image-picker`). Di web, pakai image picker saja.
-- [ ] `app/scan/review.tsx`: form terisi dari hasil scan: toko, tanggal, daftar item (bisa ubah/hapus/tambah), pajak, service, diskon, total, kategori, dompet.
+- [x] `app/scan/camera.tsx`: `expo-camera` (izin kamera dengan pesan jelas) + tombol **Pilih dari galeri** (`expo-image-picker`). Di web, pakai image picker saja.
+- [x] `app/scan/review.tsx`: form terisi dari hasil scan: toko, tanggal, daftar item (bisa ubah/hapus/tambah), pajak, service, diskon, total, kategori, dompet.
   Tampilkan `reconcileReceipt`: bila tidak cocok, banner kuning "Total tidak sama dengan jumlah item + pajak, periksa lagi". Tampilkan foto struk (URL bertanda tangan sementara).
-- [ ] Tombol masuk: **Scan struk** di Beranda dan di form `transaction/new`. Daftarkan layar baru di `app/_layout.tsx`.
+- [x] Tombol masuk: **Scan struk** di Beranda dan di form `transaction/new`. Daftarkan layar baru di `app/_layout.tsx`.
+
+Catatan B4/B5 (2026-11-26), belum dicoba di HP:
+- `reconcileReceipt` hanya ada di `supabase/functions/_shared/reconcile.ts` (tanpa impor apa pun, aman untuk Deno dan Metro).
+  `receipt.ts` (Edge Function) dan `src/features/receipts/reconcile.ts` (aplikasi) mengekspor ulang berkas itu, jadi rumusnya satu.
+  Toleransi Rp100. Bila nanti deploy fungsi tidak membawa berkas `_shared`, hal itu sudah terjadi juga untuk `ai.ts` dan `receipt.ts`.
+- Pemetaan balasan di `src/features/receipts/logic.ts` (`scanErrorMessage`, dites): 409 dianggap berhasil (struk sudah dibaca, buka layar periksa).
+- Foto hanya dikecilkan bila lebih lebar dari 1200 px (tidak diperbesar), lalu JPEG 0,7. Ukuran < 1,5 MB belum diukur di HP.
+- `useConfirmReceipt()` belum dibuat: termasuk B6. Tombol "Simpan sebagai transaksi" di layar periksa sengaja nonaktif.
+- Pembulatan diisi dari `raw_result.rounding` (kolomnya tidak ada di tabel `receipts`); kategori dari item pertama yang punya kategori.
+- Isian di layar periksa belum disimpan ke database; disimpan bersama transaksi di B6.
 
 ## B6. Konfirmasi menjadi transaksi
 - [ ] Konfirmasi membuat **satu** transaksi: `amount = total` (angka yang sudah dikoreksi pengguna), `merchant`, `occurred_at` dari tanggal struk, `receipt_id`,

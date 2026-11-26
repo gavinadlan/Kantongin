@@ -85,6 +85,8 @@ export default function NewTransaction() {
 
   return (
     <FormScreen title="Catat transaksi" onClose={close}>
+      <Button variant="ghost" title="Scan struk" onPress={() => router.replace('/scan/camera')} />
+
       <Segmented label="Jenis transaksi" options={TYPES} value={type} onChange={setType} />
 
       <AmountInput label="Jumlah" value={amount} onChangeText={setAmountText} autoFocus onSubmitEditing={submit} />

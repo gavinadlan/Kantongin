@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmountInput, formatRupiah, fromDb, parseRupiah } from './money';
+import { formatAmountInput, formatRupiah, fromDb, parseRupiah, parseSignedRupiah } from './money';
 import { periodFor } from './date';
 
 describe('money', () => {
@@ -24,6 +24,13 @@ describe('money', () => {
     expect(fromDb('15000.00')).toBe(15000);
     expect(fromDb(null)).toBe(0);
   });
+});
+
+it('parseSignedRupiah', () => {
+  expect(parseSignedRupiah('-50')).toBe(-50);
+  expect(parseSignedRupiah(' -1.000')).toBe(-1000);
+  expect(parseSignedRupiah('75')).toBe(75);
+  expect(parseSignedRupiah('-')).toBe(0);
 });
 
 describe('periodFor', () => {

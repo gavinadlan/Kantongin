@@ -52,6 +52,8 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
             {/* Form: di web judul dan tombol Tutup ada di isi (FormScreen), jadi header modal disembunyikan. */}
             <Stack.Screen name="transaction/new" options={{ presentation: 'modal', title: 'Catat transaksi', headerShown: !web }} />
+            <Stack.Screen name="scan/camera" options={{ presentation: 'modal', title: 'Scan struk', headerShown: !web }} />
+            <Stack.Screen name="scan/review" options={{ presentation: 'modal', title: 'Periksa struk', headerShown: !web }} />
             <Stack.Screen name="group/new-expense" options={{ presentation: 'modal', title: 'Pengeluaran bersama', headerShown: !web }} />
             {/* Logo dan judul "Gabung grup" ada di isi. */}
             <Stack.Screen name="group/join/[code]" options={{ title: 'Gabung grup', headerShown: false }} />

@@ -81,6 +81,7 @@ export default function Dashboard() {
         <View style={{ flexGrow: 1, minWidth: 150 }}>
           <Button title="Catat transaksi" onPress={() => router.push('/transaction/new')} />
         </View>
+        <Button variant="text" title="Scan struk" onPress={() => router.push('/scan/camera')} />
         <Button variant="text" title="Atur budget" onPress={() => router.push('/budget')} />
       </View>
     </HeroCard>

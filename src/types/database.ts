@@ -121,3 +121,34 @@ export interface Settlement {
   deleted_at: string | null;
   client_id: string | null; // 0006
 }
+
+export type ReceiptStatus = 'processing' | 'needs_review' | 'confirmed' | 'failed';
+
+export interface Receipt {
+  id: string;
+  user_id: string;
+  image_path: string;
+  status: ReceiptStatus;
+  merchant: string | null;
+  receipt_date: string | null;
+  subtotal: number | string | null;
+  tax: number | string;
+  service_charge: number | string;
+  discount: number | string;
+  total: number | string | null;
+  /** Hasil model yang sudah divalidasi Edge Function (termasuk `rounding` dan `suggested_category`). */
+  raw_result: { rounding?: number | null; suggested_category?: string | null } | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface ReceiptItem {
+  id: string;
+  receipt_id: string;
+  name: string;
+  quantity: number | string;
+  unit_price: number | string;
+  total_price: number | string;
+  category_id: string | null;
+  sort_order: number;
+}

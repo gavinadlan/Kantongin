@@ -36,3 +36,9 @@ export function fromDb(value: number | string | null | undefined): number {
   if (value === null || value === undefined) return 0;
   return Math.round(Number(value));
 }
+
+/** Seperti parseRupiah, tetapi tanda minus di depan dipertahankan (mis. pembulatan struk "-50" -> -50). */
+export function parseSignedRupiah(input: string): number {
+  const n = parseRupiah(input);
+  return input.trim().startsWith('-') && n > 0 ? -n : n;
+}

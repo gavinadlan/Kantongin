@@ -1,5 +1,8 @@
 /** Logika murni scan struk: skema, prompt, validasi. Tanpa API Deno atau Supabase agar bisa diuji vitest. */
 import { z } from 'zod';
+import { reconcileReceipt } from './reconcile.ts';
+
+export { reconcileReceipt, type ReconcileInput } from './reconcile.ts';
 
 const nullableInt = { type: ['integer', 'null'] };
 
@@ -97,23 +100,6 @@ function isRealDate(s: string): boolean {
 export function parseReceipt(raw: unknown): ParsedReceipt | null {
   const result = schema.safeParse(raw);
   return result.success && result.data.total > 0 ? result.data : null;
-}
-
-export interface ReconcileInput {
-  items: { total_price: number }[];
-  tax: number | null;
-  serviceCharge: number | null;
-  discount: number | null;
-  rounding: number | null;
-  total: number;
-}
-
-/** Cocokkan total dengan item + pajak + service - diskon + pembulatan. */
-export function reconcileReceipt(r: ReconcileInput, tolerance = 100) {
-  const items = r.items.reduce((sum, i) => sum + i.total_price, 0);
-  const expectedTotal = items + (r.tax ?? 0) + (r.serviceCharge ?? 0) - (r.discount ?? 0) + (r.rounding ?? 0);
-  const diff = r.total - expectedTotal;
-  return { expectedTotal, diff, ok: Math.abs(diff) <= tolerance };
 }
 
 export function receiptWarnings(r: ParsedReceipt): string[] {
