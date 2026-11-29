@@ -136,8 +136,15 @@ export interface Receipt {
   service_charge: number | string;
   discount: number | string;
   total: number | string | null;
-  /** Hasil model yang sudah divalidasi Edge Function (termasuk `rounding` dan `suggested_category`). */
-  raw_result: { rounding?: number | null; suggested_category?: string | null } | null;
+  /**
+   * Hasil model yang sudah divalidasi Edge Function (termasuk `rounding` dan `suggested_category`), plus `draft`:
+   * isian layar periksa yang tidak punya kolom (pembulatan, kategori, dompet; lihat ReceiptDraftExtras).
+   */
+  raw_result: {
+    rounding?: number | null;
+    suggested_category?: string | null;
+    draft?: { rounding: number; category_id: string | null; wallet_id: string | null };
+  } | null;
   error_message: string | null;
   created_at: string;
 }

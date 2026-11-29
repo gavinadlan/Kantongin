@@ -54,7 +54,8 @@ Poppins 700 untuk judul layar (30 px), angka besar (44 px) dan angka kartu; Popp
 2. Kartu utama putih: sisa budget bulan ini (atau total saldo bila belum ada budget), progres, Catat transaksi + Atur budget.
 3. Judul bulan, lalu 2 × 2 kartu ringkasan: Pemasukan (mint), Pengeluaran (kuning), Total saldo (biru muda; atau Budget belum
    diatur), Transaksi (aqua).
-4. Dompet, Pengeluaran terbesar, Budget per kategori sebagai `Section`.
+4. Struk belum disimpan (hanya bila ada struk scan yang gagal atau ditinggalkan; ketuk membuka layar periksa), Dompet,
+   Pengeluaran terbesar, Budget per kategori sebagai `Section`.
 
 Layar lebar (>= 1024): sidebar kiri; kolom kiri sapaan + kartu utama (lengket), kolom kanan sisanya.
 

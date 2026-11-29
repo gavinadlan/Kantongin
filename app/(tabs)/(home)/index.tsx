@@ -3,15 +3,17 @@ import { useMemo } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandMark } from '@/components/BrandMark';
-import { Body, Button, Card, Columns, EmptyState, HeroCard, Heading, Money, Pill, ProgressBar, Row, Screen, Section, Tile } from '@/components/ui';
+import { Body, Button, Card, Columns, EmptyState, HeroCard, Heading, Money, Pill, ProgressBar, Row, Screen, Section, Tappable, Tile } from '@/components/ui';
 import { font, radius, spacing, strokeWidth, useBreakpoint, useTheme } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useBudgets } from '@/features/budgets/api';
 import { BudgetBar, levelColor } from '@/features/budgets/BudgetBar';
 import { buildBudgetRows, expenseByCategory, totalsOf } from '@/features/budgets/logic';
+import { useOpenReceipts } from '@/features/receipts/api';
+import { receiptStatusLabel } from '@/features/receipts/logic';
 import { summarize, useCategories, useTransactions } from '@/features/transactions/api';
 import { useCreateWallet, useWallets } from '@/features/wallets/api';
-import { firstName, formatDateLong, greetingFor, periodFor, periodLabel } from '@/lib/date';
+import { firstName, formatDateLong, formatDateShort, greetingFor, periodFor, periodLabel } from '@/lib/date';
 import { formatRupiah } from '@/lib/money';
 
 export default function Dashboard() {
@@ -28,6 +30,7 @@ export default function Dashboard() {
   const categories = useCategories();
   const budgets = useBudgets(period.monthKey);
   const createWallet = useCreateWallet();
+  const openReceipts = useOpenReceipts();
 
   const total = (wallets.data ?? []).reduce((a, w) => a + w.balance, 0);
   const sum = summarize(txns.data ?? []);
@@ -41,12 +44,13 @@ export default function Dashboard() {
     expenseByCategory(txns.data ?? []),
   );
   const budgetTotals = totalsOf(budgetRows);
-  const refreshing = wallets.isRefetching || txns.isRefetching || budgets.isRefetching;
+  const refreshing = wallets.isRefetching || txns.isRefetching || budgets.isRefetching || openReceipts.isRefetching;
 
   const refresh = () => {
     wallets.refetch();
     txns.refetch();
     budgets.refetch();
+    openReceipts.refetch();
   };
 
   const hasBudget = budgetRows.length > 0;
@@ -184,6 +188,27 @@ export default function Dashboard() {
   const details = (
     <>
       {tiles}
+
+      {/* Struk yang gagal dibaca atau ditinggalkan: buka lagi untuk disimpan, atau hapus dari layar periksa. */}
+      {!!openReceipts.data?.length && (
+        <Section title="Struk belum disimpan">
+          {openReceipts.data.map((r) => {
+            const label = r.merchant || 'Struk tanpa nama toko';
+            const hint = `${receiptStatusLabel(r.status)} · ${formatDateShort(r.createdAt)}`;
+            return (
+              <Tappable
+                key={r.id}
+                accessibilityLabel={`${label}, ${hint}${r.total > 0 ? `, ${formatRupiah(r.total)}` : ''}`}
+                accessibilityHint="Ketuk untuk memeriksa, menyimpan, atau menghapus"
+                onPress={() => router.push({ pathname: '/scan/review', params: { id: r.id } })}
+                style={{ minHeight: 48, justifyContent: 'center' }}
+              >
+                <Row label={label} hint={hint} value={r.total > 0 ? formatRupiah(r.total) : undefined} />
+              </Tappable>
+            );
+          })}
+        </Section>
+      )}
 
       <Section title="Dompet">
         {(wallets.data ?? []).map((w) => (

@@ -24,7 +24,7 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - Fase UI4 selesai dan dicek pengguna di iPhone (2026-11-25). Proyek di Expo SDK 58 (React Native 0.88); layar detail ada di stack di dalam tab.
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
 - F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
-- Fase B: B1 sampai B5 selesai (B4/B5 menunggu dicoba di HP); `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
+- Fase B: B1 sampai B6 selesai (B4 sampai B6 menunggu dicoba di HP); `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
 - Berikutnya: lanjutan Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
@@ -567,9 +567,26 @@ Catatan B4/B5 (2026-11-26), belum dicoba di HP:
 - Isian di layar periksa belum disimpan ke database; disimpan bersama transaksi di B6.
 
 ## B6. Konfirmasi menjadi transaksi
-- [ ] Konfirmasi membuat **satu** transaksi: `amount = total` (angka yang sudah dikoreksi pengguna), `merchant`, `occurred_at` dari tanggal struk, `receipt_id`,
+- [x] Konfirmasi membuat **satu** transaksi: `amount = total` (angka yang sudah dikoreksi pengguna), `merchant`, `occurred_at` dari tanggal struk, `receipt_id`,
   `client_id` baru; set `receipts.status = 'confirmed'`. Dua kali tekan tidak boleh menggandakan (nonaktifkan tombol saat proses + `client_id`).
-- [ ] Struk yang `failed` atau ditinggalkan tetap bisa dibuka lagi dari riwayat atau dihapus (hapus juga fotonya dari Storage).
+- [x] Struk yang `failed` atau ditinggalkan tetap bisa dibuka lagi dari riwayat atau dihapus (hapus juga fotonya dari Storage).
+- [ ] **[BERHENTI: pengguna]** Uji di iPhone lewat Expo Go dan cek datanya di Supabase (langkah ada di ringkasan sesi B6), lalu konfirmasi.
+
+Catatan B6 (2026-11-29), tanpa migrasi baru, belum dicoba di HP:
+- Isian layar periksa disimpan otomatis 0,8 detik setelah ketikan terakhir dan saat layar ditutup (lewat klien pengguna, RLS):
+  kolom `receipts` (toko, tanggal, subtotal = jumlah item, pajak, service, diskon, total) dan `receipt_items` (upsert per id, baris yang
+  dihapus di form ikut dihapus). Tanggal yang belum lengkap tidak menimpa tanggal tersimpan.
+- Pembulatan, kategori, dan dompet tidak punya kolom. Dipilih `raw_result.draft = { rounding, category_id, wallet_id }`; kunci lain di
+  `raw_result` (hasil model) tidak diubah, jadi B8 tetap bisa membandingkan hasil model dengan koreksi pengguna. Alternatifnya migrasi
+  `0008` (kolom `rounding`, `category_id`, `wallet_id` di `receipts`): lebih rapi dan punya foreign key, tapi menggeser nomor Fase C/D
+  dan B6 harus menunggu SQL dijalankan. Bisa dipindah ke kolom nanti bila dibutuhkan kueri/laporan.
+- Simpan sebagai transaksi (`useConfirmReceipt`): simpan isian, cek belum ada transaksi dengan `receipt_id` ini, insert dengan
+  `client_id` (dibuat sekali per layar; galat `23505` = sudah tersimpan), lalu status `confirmed`. Tombol dikunci selama proses.
+  Tidak atomik di database; urutan ini aman diulang bila putus di tengah. Tanggal struk jadi jam 12.00 lokal; hari ini atau kosong = sekarang.
+- Struk belum jadi transaksi (`needs_review`, `failed`, `processing`) tampil di Beranda, `Section` "Struk belum disimpan" (hanya bila ada,
+  maks. 20). Ketuk membuka layar periksa; di sana ada Simpan sebagai transaksi dan Hapus struk (konfirmasi di halaman). Hapus: foto di
+  Storage dulu, lalu baris `receipts` (item ikut terhapus). Struk `confirmed` tidak bisa dihapus dari aplikasi.
+- Logika murni dan test di `src/features/receipts/logic.ts` (`receiptDraftUpdate`, `receiptDraftExtras`, `receiptTransaction`, `isDuplicateInsert`).
 
 ## B7. Opsional: pecah per kategori dan hubungan ke patungan
 - [ ] Pecah per kategori: jika item punya kategori berbeda, buat beberapa transaksi; bagi pajak/service/diskon proporsional dengan `allocate` dari `split.ts`

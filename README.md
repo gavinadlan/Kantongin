@@ -26,7 +26,8 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Desain "kartun tegas" (garis tepi tebal, bayangan keras, kartu warna cerah, tab bawah pil kuning), Beranda baru dengan sapaan dan kartu ringkasan, sidebar di layar lebar; `docs/DESIGN.md` | Siap; semua layar sudah ditata ulang dan dicek di web (360 sampai 1280, terang dan gelap); perlu dicek di HP |
 | Tampilan terang/gelap/otomatis di Pengaturan, tersimpan di perangkat; latar layar putih, palet biru | Siap + unit test |
 | Scan struk: Edge Function `scan-receipt` (Gemini, model bawaan `gemini-3.5-flash-lite` lewat secret `GEMINI_MODEL`; cek model baru dengan `scripts/gemini-probe.mjs`, lihat `docs/PLAN.md` Fase B) | Sudah di-deploy dan diuji di proyek asli (200 dan 409) + unit test |
-| Scan struk: layar kamera/galeri (`app/scan/camera.tsx`) dan periksa hasil (`app/scan/review.tsx`), tombol Scan struk di Beranda dan Catat transaksi | Siap + unit test; belum dicoba di HP. Simpan sebagai transaksi belum ada (B6) |
+| Scan struk: layar kamera/galeri (`app/scan/camera.tsx`) dan periksa hasil (`app/scan/review.tsx`), tombol Scan struk di Beranda dan Catat transaksi | Siap + unit test; belum dicoba di HP |
+| Scan struk: isian layar periksa tersimpan otomatis, Simpan sebagai transaksi (satu pengeluaran sebesar total, tidak bisa ganda), daftar "Struk belum disimpan" di Beranda, hapus struk beserta fotonya (B6) | Siap + unit test; belum dicoba di HP |
 | Insight | Belum (Fase D di `docs/PLAN.md`) |
 | Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
