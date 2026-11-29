@@ -28,6 +28,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Scan struk: Edge Function `scan-receipt` (Gemini, model bawaan `gemini-3.5-flash-lite` lewat secret `GEMINI_MODEL`; cek model baru dengan `scripts/gemini-probe.mjs`, lihat `docs/PLAN.md` Fase B) | Sudah di-deploy dan diuji di proyek asli (200 dan 409) + unit test |
 | Scan struk: layar kamera/galeri (`app/scan/camera.tsx`) dan periksa hasil (`app/scan/review.tsx`), tombol Scan struk di Beranda dan Catat transaksi | Siap + unit test; belum dicoba di HP |
 | Scan struk: isian layar periksa tersimpan otomatis, Simpan sebagai transaksi (satu pengeluaran sebesar total, tidak bisa ganda), daftar "Struk belum disimpan" di Beranda, hapus struk beserta fotonya (B6) | Siap + unit test; belum dicoba di HP |
+| Evaluasi akurasi scan (B8): `scripts/scan-eval.sql` di SQL Editor, hasil ke `docs/scan-eval.md` | Alat hitung siap; menunggu 30 struk nyata. Durasi (`raw_result.timing`) tercatat setelah `scan-receipt` di-deploy ulang |
 | Insight | Belum (Fase D di `docs/PLAN.md`) |
 | Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |

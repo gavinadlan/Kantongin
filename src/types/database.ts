@@ -138,12 +138,14 @@ export interface Receipt {
   total: number | string | null;
   /**
    * Hasil model yang sudah divalidasi Edge Function (termasuk `rounding` dan `suggested_category`), plus `draft`:
-   * isian layar periksa yang tidak punya kolom (pembulatan, kategori, dompet; lihat ReceiptDraftExtras).
+   * isian layar periksa yang tidak punya kolom (pembulatan, kategori, dompet; lihat ReceiptDraftExtras), dan `timing`.
    */
   raw_result: {
     rounding?: number | null;
     suggested_category?: string | null;
     draft?: { rounding: number; category_id: string | null; wallet_id: string | null };
+    /** Durasi scan di Edge Function (ms), untuk evaluasi B8. */
+    timing?: { function_ms: number };
   } | null;
   error_message: string | null;
   created_at: string;

@@ -40,7 +40,7 @@ export interface ReceiptForm {
 
 /**
  * Isian yang tidak punya kolom di tabel receipts. Disimpan di `raw_result.draft`, terpisah dari hasil model
- * (kunci lain di raw_result tidak diubah, agar hasil asli model tetap bisa dibandingkan saat evaluasi B8).
+ * (kunci lain di raw_result, termasuk `timing`, tidak diubah, agar hasil asli model dan durasi tetap bisa dipakai evaluasi B8).
  */
 export interface ReceiptDraftExtras {
   rounding: number;

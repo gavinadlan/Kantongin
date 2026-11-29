@@ -99,6 +99,20 @@ describe('receiptDraftUpdate', () => {
     expect(receiptDraftUpdate(form({ date: '' }), null).receipt).toHaveProperty('receipt_date', null);
     expect(receiptDraftUpdate(form({ date: '2026-11-' }), null).receipt).not.toHaveProperty('receipt_date');
   });
+  it('mempertahankan kunci lain di raw_result (hasil model, timing); draft lama diganti', () => {
+    const raw = {
+      total: 33300,
+      items: [{ name: 'Roti', total_price: 10000 }],
+      timing: { function_ms: 4200 },
+      draft: { rounding: 100, category_id: 'lama', wallet_id: 'lama' },
+    };
+    expect(receiptDraftUpdate(form(), raw).receipt.raw_result).toEqual({
+      total: 33300,
+      items: [{ name: 'Roti', total_price: 10000 }],
+      timing: { function_ms: 4200 },
+      draft: { rounding: -300, category_id: 'cat-makan', wallet_id: 'wallet-tunai' },
+    });
+  });
   it('toko kosong = null, raw_result null tetap dapat draft', () => {
     const { receipt } = receiptDraftUpdate(form({ merchant: '  ', rounding: '' }), null);
     expect(receipt.merchant).toBeNull();

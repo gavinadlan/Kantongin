@@ -110,7 +110,8 @@ async function handle(req: Request): Promise<Response> {
           service_charge: r.service_charge ?? 0,
           discount: r.discount ?? 0,
           total: r.total,
-          raw_result: r,
+          // Durasi untuk evaluasi B8 (docs/scan-eval.md): dari setelah validasi permintaan sampai hasil siap disimpan.
+          raw_result: { ...r, timing: { function_ms: Date.now() - started } },
           error_message: null,
         })
         .eq('id', id)

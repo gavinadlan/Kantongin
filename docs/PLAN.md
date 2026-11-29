@@ -597,6 +597,12 @@ Catatan B6 (2026-11-29), tanpa migrasi baru, belum dicoba di HP:
 - [ ] **[BERHENTI: pengguna]** Pengguna memotret minimal 30 struk nyata (variasi: minimarket, restoran dengan service, struk kusam, struk panjang).
 - [ ] Buat `docs/scan-eval.md`: tabel per struk (toko, jumlah field yang dikoreksi, total cocok ya/tidak, durasi). Hitung persentase yang
   disimpan dengan koreksi ≤ 2 field dan persentil 90 durasi. Bila di bawah target, coba model yang lebih kuat atau perbaiki prompt, lalu ukur ulang.
+  - [x] Alat hitung (2026-11-29): `scripts/scan-eval.sql` (satu `select`, hanya membaca, jalan di SQL Editor) membandingkan `raw_result`
+    dengan kolom `receipts`, `receipt_items`, dan `raw_result.draft` untuk struk `confirmed`, lalu mencetak ringkasan dan tabel
+    Markdown untuk `docs/scan-eval.md` (definisi field di sana; hasil masih placeholder). Diuji di Postgres lokal dengan data tiruan.
+  - [x] Durasi: `claim()` di `scan-receipt` menyimpan `raw_result.timing.function_ms` (tanpa migrasi); layar periksa dan
+    `useConfirmReceipt` mempertahankan kunci itu (dites). **[BERHENTI: pengguna]** Belum di-deploy: jalankan
+    `npx supabase functions deploy scan-receipt --project-ref <ID proyek>`, lalu scan satu struk dan cek `raw_result->'timing'`.
 
 **Kriteria selesai Fase B**: alur foto → review → transaksi berjalan di HP dan web; batas harian bekerja (percobaan ke-11 ditolak dengan pesan jelas);
 kunci API tidak muncul di kode, log, atau bundle (`grep -r "sk-ant" .` kosong); gagal scan tidak mengurangi kuota; test `reconcile` lulus.
