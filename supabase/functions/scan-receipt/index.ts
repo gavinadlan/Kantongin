@@ -3,18 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 import { encodeBase64 } from '@std/encoding/base64';
 import { extractReceipt } from '../_shared/ai.ts';
 import { json, preflight } from '../_shared/cors.ts';
+import { apiKey } from '../_shared/keys.ts';
 import { buildPrompt, matchCategory, parseLimit, receiptJsonSchema } from '../_shared/receipt.ts';
 import { handleScan } from '../_shared/scan.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-/** Kunci API baru berupa kamus JSON; proyek lama hanya punya satu kunci. */
-function apiKey(dictionary: string, legacy: string): string {
-  const keys = Deno.env.get(dictionary);
-  const key = (keys && JSON.parse(keys).default) || Deno.env.get(legacy);
-  if (!key) throw new Error(`${dictionary} kosong`);
-  return key;
-}
 
 function must(error: { code?: string } | null, step: string) {
   if (error) throw new Error(`${step} gagal ${error.code ?? ''}`.trim());

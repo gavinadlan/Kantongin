@@ -15,7 +15,7 @@ const MODES = [
 
 export default function Login() {
   const t = useTheme();
-  const { session, signIn, signUp } = useAuth();
+  const { session, signIn, signUp, requestPasswordReset } = useAuth();
   // Mis. dari tautan undangan: kembali ke sana setelah masuk.
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [mode, setMode] = useState<'masuk' | 'daftar'>('masuk');
@@ -24,8 +24,25 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
+  const [sent, setSent] = useState(false);
 
   if (session) return <Redirect href={safeNext(next)} />;
+
+  async function sendReset() {
+    setBusy(true);
+    setMessage(null);
+    const err = await requestPasswordReset(email.trim());
+    setBusy(false);
+    if (err) setMessage(err);
+    else setSent(true);
+  }
+
+  function toggleForgot(next: boolean) {
+    setForgot(next);
+    setSent(false);
+    setMessage(null);
+  }
 
   async function submit() {
     setBusy(true);
@@ -46,7 +63,9 @@ export default function Login() {
             </View>
             <View style={{ gap: spacing.sm }}>
               <H1>Catat uang, patungan, dan hemat bulan depan.</H1>
-              <Body muted>{mode === 'masuk' ? 'Masuk untuk melanjutkan.' : 'Buat akun dengan email.'}</Body>
+              <Body muted>
+                {forgot ? 'Atur ulang kata sandi lewat email.' : mode === 'masuk' ? 'Masuk untuk melanjutkan.' : 'Buat akun dengan email.'}
+              </Body>
             </View>
           </View>
 
@@ -56,35 +75,57 @@ export default function Login() {
             </Body>
           )}
 
-          <HeroCard style={{ gap: spacing.lg }}>
-            <Segmented
-              label="Masuk atau daftar"
-              options={MODES}
-              value={mode}
-              onChange={(next) => {
-                setMode(next);
-                setMessage(null);
-              }}
-            />
-            {mode === 'daftar' && (
+          {forgot ? (
+            <HeroCard style={{ gap: spacing.lg }}>
+              {sent ? (
+                <Body>
+                  Bila {email.trim()} terdaftar, tautan untuk mengatur kata sandi baru sudah dikirim. Buka email itu di perangkat ini, lalu
+                  ketuk tautannya. Periksa juga folder spam.
+                </Body>
+              ) : (
+                <>
+                  <View>
+                    <Label>Email</Label>
+                    <Input value={email} onChangeText={setEmail} placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+                  </View>
+                  {message && <Body style={{ color: t.expense }}>{message}</Body>}
+                  <Button title="Kirim tautan" onPress={sendReset} loading={busy} disabled={!email.includes('@')} />
+                </>
+              )}
+              <Button variant="text" title="Kembali ke Masuk" onPress={() => toggleForgot(false)} />
+            </HeroCard>
+          ) : (
+            <HeroCard style={{ gap: spacing.lg }}>
+              <Segmented
+                label="Masuk atau daftar"
+                options={MODES}
+                value={mode}
+                onChange={(next) => {
+                  setMode(next);
+                  setMessage(null);
+                }}
+              />
+              {mode === 'daftar' && (
+                <View>
+                  <Label>Nama</Label>
+                  <Input value={name} onChangeText={setName} placeholder="Nama Anda" autoCapitalize="words" />
+                </View>
+              )}
               <View>
-                <Label>Nama</Label>
-                <Input value={name} onChangeText={setName} placeholder="Nama Anda" autoCapitalize="words" />
+                <Label>Email</Label>
+                <Input value={email} onChangeText={setEmail} placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
               </View>
-            )}
-            <View>
-              <Label>Email</Label>
-              <Input value={email} onChangeText={setEmail} placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-            </View>
-            <View>
-              <Label>Kata sandi</Label>
-              <Input value={password} onChangeText={setPassword} placeholder="Minimal 6 karakter" secureTextEntry autoCapitalize="none" />
-            </View>
+              <View>
+                <Label>Kata sandi</Label>
+                <Input value={password} onChangeText={setPassword} placeholder="Minimal 6 karakter" secureTextEntry autoCapitalize="none" />
+              </View>
 
-            {message && <Body style={{ color: t.expense }}>{message}</Body>}
+              {message && <Body style={{ color: t.expense }}>{message}</Body>}
 
-            <Button title={mode === 'masuk' ? 'Masuk' : 'Daftar'} onPress={submit} loading={busy} disabled={!email || password.length < 6} />
-          </HeroCard>
+              <Button title={mode === 'masuk' ? 'Masuk' : 'Daftar'} onPress={submit} loading={busy} disabled={!email || password.length < 6} />
+              {mode === 'masuk' && <Button variant="text" title="Lupa kata sandi?" onPress={() => toggleForgot(true)} />}
+            </HeroCard>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

@@ -29,6 +29,10 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 | Scan struk: layar kamera/galeri (`app/scan/camera.tsx`) dan periksa hasil (`app/scan/review.tsx`), tombol Scan struk di Beranda dan Catat transaksi | Siap + unit test; belum dicoba di HP |
 | Scan struk: isian layar periksa tersimpan otomatis, Simpan sebagai transaksi (satu pengeluaran sebesar total, tidak bisa ganda), daftar "Struk belum disimpan" di Beranda, hapus struk beserta fotonya (B6) | Siap + unit test; belum dicoba di HP |
 | Evaluasi akurasi scan (B8): `scripts/scan-eval.sql` di SQL Editor, hasil ke `docs/scan-eval.md` | Alat hitung siap; menunggu 30 struk nyata. Durasi (`raw_result.timing`) tercatat setelah `scan-receipt` di-deploy ulang |
+| Lupa kata sandi: tautan reset lewat email, layar `reset-password` (web dan HP) | Siap + unit test; perlu Redirect URLs di Supabase, belum dicoba di HP |
+| Hapus akun (`0008_delete_account.sql`, Edge Function `delete-account`, Pengaturan > Hapus akun; uji: `supabase/tests/delete_account.sql`) | Siap, diuji di Supabase lokal; menunggu migrasi dan deploy di proyek asli |
+| Kirim masukan di Pengaturan (email lewat `EXPO_PUBLIC_FEEDBACK_EMAIL`) | Siap + unit test |
+| Ping anti-pause Supabase gratis (`.github/workflows/keepalive.yml`, tiap 3 hari) | Siap; perlu dua secret GitHub |
 | Insight | Belum (Fase D di `docs/PLAN.md`) |
 | Pemeriksaan otomatis (CI): cek tipe, unit test, export web, tes SQL | Siap (run pertama hijau) |
 | Offline-first (SQLite + sync) | Belum; saat ini wajib online |
@@ -47,6 +51,7 @@ Dokumen pendukung: `docs/PROJECT_STRUCTURE.md` (struktur dan alur teknis), `docs
 ```bash
 cp .env.example .env
 # isi EXPO_PUBLIC_SUPABASE_URL dan EXPO_PUBLIC_SUPABASE_ANON_KEY
+# opsional: EXPO_PUBLIC_FEEDBACK_EMAIL (alamat penerima tombol Kirim masukan)
 ```
 
 ### 3. Jalankan di HP
@@ -99,6 +104,28 @@ unit test, dan export web dengan nilai Supabase palsu. Job **Tes SQL** menjalank
 Supabase lokal sementara milik runner, tidak pernah di proyek Supabase asli (manual: `scripts/run-sql-tests.sh`, setelah `supabase start`). Untuk melihat hasilnya, buka tab **Actions** di GitHub, pilih run terbaru,
 lalu klik langkah bertanda merah untuk membaca lognya. Sebelum push, jalankan `npm run check` untuk cek tipe dan unit test di laptop.
 
+### Keepalive (Supabase paket gratis)
+Proyek gratis di-pause setelah sekitar seminggu tanpa aktivitas. `.github/workflows/keepalive.yml` mengirim satu permintaan baca ke
+REST API tiap 3 hari, hanya dengan kunci publik. Tambahkan dua secret sekali saja:
+1. Supabase Dashboard > **Project Settings > API Keys**: salin **Project URL** dan **Publishable key** (`sb_publishable_...`; proyek lama:
+   **anon public**). Jangan pakai secret key atau service_role.
+2. GitHub repo > **Settings > Secrets and variables > Actions > New repository secret**:
+   `SUPABASE_URL` = Project URL, lalu `SUPABASE_PUBLISHABLE_KEY` = publishable key.
+3. Tab **Actions** > **Keepalive Supabase** > **Run workflow**. Run hijau dengan log `HTTP 200` berarti siap.
+
+Run merah berarti secret salah atau proyek sudah ter-pause (pulihkan di Dashboard). Di repo publik, GitHub mematikan jadwal setelah
+60 hari tanpa aktivitas repo; aktifkan lagi di tab Actions.
+
+## Akun: lupa kata sandi dan hapus akun
+- **Lupa kata sandi**: layar Masuk > **Lupa kata sandi?** > email berisi tautan > layar **Kata sandi baru**. Tautan harus dibuka di
+  perangkat yang sama. Supabase hanya mengarahkan ke alamat di **Authentication > URL Configuration > Redirect URLs**; tambahkan:
+  `kantongin://**` (aplikasi), `exp://**` (Expo Go saat pengembangan), `http://localhost:8081/**` (web lokal), dan domain PWA nanti.
+  Email bawaan Supabase hanya untuk uji dan kuotanya kecil; untuk penguji luar atur SMTP sendiri (`docs/PLAN.md` R2).
+- **Hapus akun**: Pengaturan > **Hapus akun** > ketik HAPUS. Edge Function `delete-account` menghapus foto struk, semua data pribadi,
+  lalu akun login. Catatan patungan tidak dihapus agar saldo teman tetap benar: pengguna menjadi tamu bernama sama, grup buatannya
+  pindah ke anggota berakun yang paling lama bergabung, dan grup yang hanya berisi dia dan tamu ikut terhapus.
+  Deploy: `npx supabase functions deploy delete-account --project-ref <ID proyek>` setelah migrasi `0008` dijalankan.
+
 ## Build APK untuk dibagikan (Android)
 ```bash
 npm i -g eas-cli
@@ -113,7 +140,7 @@ app/            halaman (Expo Router): (auth)/login, (tabs)/* (termasuk budget d
 src/components  komponen UI
 src/features    logika per domain: auth, wallets, transactions, groups (split.ts)
 src/lib         supabase client, format uang, periode bulanan
-supabase/       migrations/ dan functions/ (scan-receipt, logika bersama di _shared)
+supabase/       migrations/ dan functions/ (scan-receipt, delete-account, logika bersama di _shared)
 ```
 
 ## Langkah berikutnya

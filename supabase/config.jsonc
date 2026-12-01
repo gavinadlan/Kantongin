@@ -12,6 +12,7 @@
     "major_version": 17
   },
   "functions": {
-    "scan-receipt": { "verify_jwt": true }
+    "scan-receipt": { "verify_jwt": true },
+    "delete-account": { "verify_jwt": true }
   }
 }

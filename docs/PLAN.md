@@ -25,6 +25,9 @@ Setelah langkah bertanda **[BERHENTI: pengguna]** selesai kamu lakukan, balas "s
 - F2a (CI: cek tipe, unit test, export web) selesai; run pertama di GitHub hijau.
 - F2b (tes SQL di CI) selesai; run pertama di GitHub hijau.
 - Fase B: B1 sampai B6 selesai (B4 sampai B6 menunggu dicoba di HP); `scan-receipt` jalan di proyek asli dengan `gemini-3.5-flash-lite` (200 `needs_review` sekitar 10 detik, 409 saat diulang).
+- Fase R sebagian (2026-12-01): keputusan tetap di Supabase gratis (R4) dengan ping anti-pause `.github/workflows/keepalive.yml`;
+  lupa kata sandi, hapus akun (migrasi `0008_delete_account.sql`, Edge Function `delete-account`), dan Kirim masukan (R5). Menunggu
+  pengguna: jalankan `0008`, deploy `delete-account`, isi secret GitHub dan Redirect URLs, uji di iPhone.
 - Berikutnya: lanjutan Fase B dan Fase R (lihat "Urutan baru" setelah Fase D).
 
 ## Urutan dan ketergantungan
@@ -748,9 +751,22 @@ Cara teknis tiap langkah diputuskan saat langkah itu dikerjakan.
 
 ## R2. Akun
 - [ ] **[BERHENTI: pengguna]** Nyalakan konfirmasi email dan atur SMTP sendiri di Supabase (lihat Lampiran nomor 6).
-- [ ] Lupa password: minta tautan reset dan atur password baru.
+- [x] Lupa password: minta tautan reset dan atur password baru. Layar Masuk → **Lupa kata sandi?** → `resetPasswordForEmail` dengan
+  `redirectTo = Linking.createURL('/reset-password')`. Web: Supabase membaca token dari URL (`detectSessionInUrl`). HP: token ada di hash
+  deep link, dibaca `parseAuthLink` (`src/features/auth/redirect.ts`, dites) lalu `setSession`. Layar `app/reset-password.tsx` memanggil
+  `updateUser({ password })`. Alamat tujuan harus ada di **Redirect URLs** Supabase, kalau tidak tautan jatuh ke Site URL.
 - [ ] Login Google dan Apple.
-- [ ] Hapus akun beserta semua datanya, dengan konfirmasi yang jelas.
+- [x] Hapus akun beserta semua datanya, dengan konfirmasi yang jelas. Pengaturan → **Hapus akun** (`app/account/delete.tsx`, ketik
+  HAPUS) → Edge Function `delete-account` (service role hanya di fungsi): hapus foto `receipts/<user_id>/`, `delete_user_data`
+  (`0008_delete_account.sql`, hanya service role), lalu `auth.admin.deleteUser`. Tiap langkah aman diulang.
+  Data patungan (pilihan paling aman bagi anggota lain: saldo mereka tidak berubah):
+  grup milik pengguna dengan anggota berakun lain pindah ke anggota berakun yang paling lama bergabung; grup yang hanya berisi pengguna
+  dan tamu dihapus; keanggotaan pengguna di grup yang tetap ada menjadi tamu bernama sama ("Mantan anggota" bila kosong), jadi
+  pengeluaran yang dia bayar, porsinya, dan pelunasannya tetap ada dan bisa ditautkan lagi (`claim_guest`) bila orangnya kembali.
+  Data pribadi dihapus permanen (pengecualian sengaja dari aturan soft delete). Uji: `supabase/tests/delete_account.sql` (13 skenario)
+  dan uji ujung ke ujung di Supabase lokal (2026-12-01: 401 tanpa token, 400 tanpa konfirmasi, lalu foto, data, dan akun auth terhapus).
+- [ ] **[BERHENTI: pengguna]** Jalankan `0008` di SQL Editor, deploy `delete-account`, isi Redirect URLs, lalu uji lupa kata sandi dan
+  hapus akun di iPhone (langkah persis ada di README bagian "Akun").
 
 ## R3. Dokumen hukum
 - [ ] Kebijakan privasi dan syarat penggunaan dalam Bahasa Indonesia, bisa dibuka dari aplikasi dan web.
@@ -763,11 +779,29 @@ Cara teknis tiap langkah diputuskan saat langkah itu dikerjakan.
 - [ ] **[BERHENTI: pengguna]** iOS lewat TestFlight: butuh akun Apple Developer (USD 99/tahun) dan `npx eas-cli init` (menambah
   `extra.eas.projectId` di `app.json`). Pengguna memutuskan apakah dan kapan mendaftar. Catatan: Expo Go dari App Store hanya mendukung
   SDK terbaru, jadi untuk penguji di luar pengembang dipakai TestFlight atau PWA, bukan Expo Go.
-- [ ] **[BERHENTI: pengguna]** Supabase paket gratis mem-pause proyek yang tidak dipakai sekitar 7 hari (terjadi 2026-11-25). Sebelum
-  beta dibagikan, pengguna memutuskan: naik ke paket Pro, atau memantau dan memulihkan proyek secara manual.
+- [x] **[BERHENTI: pengguna]** Supabase paket gratis mem-pause proyek yang tidak dipakai sekitar 7 hari (terjadi 2026-11-25).
+  **Keputusan pengguna (2026-12-01): tetap di paket gratis untuk sekarang.** Ditinjau ulang sebelum beta dibuka untuk umum atau bila
+  salah satu batas di bawah mulai tersentuh.
+  Konsekuensi dan mitigasi:
+  - *Pause* setelah sekitar seminggu tanpa aktivitas database. Mitigasi: `.github/workflows/keepalive.yml` mengirim satu GET baca-saja
+    ke REST API tiap 3 hari (secret repo `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`, kunci publik). Run merah = proyek mungkin
+    ter-pause; pulihkan dari Dashboard (data tetap ada). Catatan: GitHub mematikan jadwal di repo publik setelah 60 hari tanpa aktivitas
+    repo (ada email peringatan; aktifkan lagi di tab Actions). Jadwal hanya jalan dari branch default.
+  - *Tanpa cadangan*: paket gratis tidak punya cadangan harian yang bisa diunduh atau dipulihkan. Mitigasi: sebelum menjalankan migrasi
+    yang mengubah data dan secara berkala (mis. bulanan), pengguna mengambil dump
+    `npx supabase db dump --db-url "<connection string dari Dashboard > Connect>" --data-only -f <folder di luar repo>/kantongin.sql`
+    (tanpa `link`) dan menyimpannya di luar repo, karena berisi data keuangan. Foto struk tidak ikut dump.
+  - *Batas ukuran*: database 500 MB (paket gratis) dan Storage 1 GB. Foto struk paling cepat memenuhi Storage (maks. 5 MB per foto,
+    biasanya jauh lebih kecil setelah dikompres di aplikasi). Mitigasi: pantau **Reports/Usage** di Dashboard; hapus struk ikut menghapus
+    fotonya (B6) dan hapus akun menghapus semua fotonya.
+  - *Email bawaan terbatas*: layanan email bawaan Supabase hanya untuk uji (kuota sangat kecil per jam dan bisa hanya terkirim ke
+    anggota tim proyek). Lupa kata sandi dan konfirmasi email untuk penguji butuh SMTP sendiri (langkah pertama R2).
 
 ## R5. Masukan
-- [ ] Tombol **Kirim masukan** di Pengaturan.
+- [x] Tombol **Kirim masukan** di Pengaturan. Jalur: `mailto:` ke alamat di `EXPO_PUBLIC_FEEDBACK_EMAIL` (`.env`; kosong = tombol tidak
+  tampil), subjek dan isi awal berisi versi aplikasi dan jenis perangkat saja (`src/features/feedback/logic.ts`, dites). Alasan: gratis,
+  tanpa layanan atau akun tambahan, jalan di web, Android, dan iPhone, dan pengembang bisa membalas langsung. Alamat juga tampil di bawah
+  tombol untuk perangkat tanpa aplikasi email. Ganti ke formulir bila masukan perlu dikumpulkan dalam tabel.
 
 **Kriteria selesai Fase R**: pengguna baru bisa mendaftar (email terkonfirmasi, Google, atau Apple), memulihkan password, dan menghapus
 akunnya; aplikasi terpasang dari Play internal testing dan dari PWA di domain sendiri; kebijakan privasi dan syarat bisa dibuka;
@@ -863,7 +897,8 @@ Tidak dikerjakan di fase mana pun:
 3. `ai_usage.day` bawaan memakai `current_date` (UTC). Fungsi baru di atas memakai tanggal Asia/Jakarta secara eksplisit; jangan mencampur keduanya.
 4. Bucket Storage `receipts` belum ada sampai migrasi B1 dijalankan.
 5. Hanya pemilik grup yang boleh menambah anggota (RLS); bergabung dan tamu ditangani oleh A1. Nama anggota lain dibaca lewat fungsi `group_member_names` (A3a), bukan langsung dari `profiles`.
-6. Konfirmasi email dimatikan hanya untuk pengembangan. Nyalakan lagi dan atur SMTP sebelum rilis publik (R2).
+6. Konfirmasi email dimatikan hanya untuk pengembangan. Nyalakan lagi dan atur SMTP sebelum rilis publik (R2). Email bawaan Supabase
+   juga dipakai tautan lupa kata sandi dan kuotanya sangat kecil (lihat R4).
 7. Identitas aplikasi masih `com.example.kantongin` di `app.json`; ganti sebelum build store. Nama "Kantongin" belum dicek ketersediaannya di store/domain (R1).
 8. Belum ada notifikasi push (di Expo Go terbatas). Peringatan budget saat ini hanya di dalam aplikasi; push butuh development build (EAS).
 9. Kunci di `.env` adalah kunci publik (anon/publishable). Kunci `service_role`/`secret` tidak boleh masuk ke aplikasi atau repositori.

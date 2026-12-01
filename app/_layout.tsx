@@ -55,6 +55,8 @@ export default function RootLayout() {
             <Stack.Screen name="scan/camera" options={{ presentation: 'modal', title: 'Scan struk', headerShown: !web }} />
             <Stack.Screen name="scan/review" options={{ presentation: 'modal', title: 'Periksa struk', headerShown: !web }} />
             <Stack.Screen name="group/new-expense" options={{ presentation: 'modal', title: 'Pengeluaran bersama', headerShown: !web }} />
+            <Stack.Screen name="account/delete" options={{ presentation: 'modal', title: 'Hapus akun', headerShown: !web }} />
+            <Stack.Screen name="reset-password" options={{ title: 'Kata sandi baru', headerShown: !web }} />
             {/* Logo dan judul "Gabung grup" ada di isi. */}
             <Stack.Screen name="group/join/[code]" options={{ title: 'Gabung grup', headerShown: false }} />
           </Stack>
